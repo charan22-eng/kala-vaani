@@ -16,7 +16,6 @@
     "packages/*"
   ],
   "overrides": {
-    "@expo/server": "0.4.4",
     "react-native-svg": "15.8.0"
   },
   "allowScripts": {
