@@ -1,3 +1,6 @@
+const { AdminModule } = require('../apps/backend/dist/admin/admin.module');
+const { SearchModule } = require('../apps/backend/dist/search/search.module');
+const { EmbeddingService } = require('../apps/backend/dist/search/embedding.service');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, createHmac } = require('node:crypto');
@@ -54,7 +57,7 @@ test('Nest payment API with local PostgreSQL and simulated providers', { skip: !
     if (path.startsWith('https://mock.supabase.co/auth/v1/user')) {
       const token = new Headers(options.headers).get('authorization').slice(7);
       const { sub } = jwt.verify(token, auth);
-      return json({ id: sub, app_metadata: sub === admin ? { roles: ['ADMIN'] } : {},
+      return json({ id: sub, app_metadata: sub === admin ? { roles: ['ADMIN'] } : sub === buyer ? { roles: ['BUYER'] } : {},
         user_metadata: { role: 'ADMIN' } });
     }
     if (path.startsWith('https://generativelanguage.googleapis.com/')) {
@@ -90,10 +93,11 @@ test('Nest payment API with local PostgreSQL and simulated providers', { skip: !
   });
   class TestModule {}
   Module({
-    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), DatabaseModule, AuthModule, OrdersModule],
+    imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), DatabaseModule, AuthModule, OrdersModule, SearchModule, AdminModule],
     controllers: [CatalogController], providers: [CatalogAiService, { provide: CatalogService, useValue: {} }],
   })(TestModule);
   const app = await NestFactory.create(TestModule, { rawBody: true, logger: false, abortOnError: false });
+  t.mock.method(app.get(EmbeddingService), 'generateAndSaveProductEmbedding', async () => {});
   const db = app.get(PrismaService);
   t.after(async () => {
     await db.order.deleteMany({ where: { buyerId: buyer } });
@@ -220,4 +224,5 @@ test('Nest payment API with local PostgreSQL and simulated providers', { skip: !
   });
   timeout = false;
   await require('./shipping.cjs')(t, { app, db, root, network, headers, post, buyer, a, b, x, push, admin, buy, payments });
+  await require('./operations.cjs')(t, { db, root, headers, network, a, b, admin, buyer, x, y });
 });

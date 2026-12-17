@@ -166,8 +166,11 @@ export class CatalogRepository {
       throw new Error('Product not found or not owned by artisan');
     }
 
+    if (existing.status === 'IN_REVIEW' || !['PUBLISHED', 'ARCHIVED'].includes(status)) {
+      throw new Error('Product status requires admin review.');
+    }
     return this.prisma.product.update({
-      where: { id: productId },
+      where: { id: productId, status: existing.status },
       data: { status },
       include: {
         translations: true,

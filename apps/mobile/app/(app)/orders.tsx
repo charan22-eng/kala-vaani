@@ -304,6 +304,8 @@ export default function ArtisanOrdersScreen() {
               onPress={() => handleUpdateOrderStatus(item.id, 'CONFIRMED')}
             />
           ) : null}
+          <Button label={t('ops.orderHelp')} compact variant="ghost"
+            onPress={() => router.push({ pathname: '/operations', params: { orderId: item.id } })} />
           <DeliveryPanel order={item} reload={() => fetchOrders(true)} />
           {item.status === 'DELIVERED' ? (
             <View className="h-12 flex-row items-center justify-center rounded-xl bg-green-50">

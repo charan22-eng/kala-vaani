@@ -488,3 +488,17 @@ Configure [Expo push credentials](https://docs.expo.dev/push-notifications/push-
 Each device receives order updates in the language selected at registration. The API queues notifications in the order transaction, retries failed sends, checks [Expo receipts](https://docs.expo.dev/push-notifications/sending-notifications/) and removes unregistered devices. A push contains no delivery address, name or phone number. Order history remains available without notifications.
 
 Run `npm run test:phase3` with the local test schema and PHASE1_TEST_URL described above. The suite uses simulated courier callbacks and Expo send and receipt responses. Before launch, verify opt-in, notification taps, a test shipment and delivery on physical Android and iOS devices.
+
+## Phase 4 administration, seller reviews and support
+
+Apply [phase4_operations.sql](packages/database/prisma/phase4_operations.sql) once after Phase 3 and regenerate Prisma Client. The script creates the seller review, support ticket and message tables with row-level security enabled. If using Prisma db push on a fresh database, apply the three ENABLE ROW LEVEL SECURITY statements separately. The backend database role needs access to these tables. Keep mobile users on the authenticated API.
+
+### Access and daily use
+
+- **Admin dashboard** is available from Profile when the signed-in Supabase account has ADMIN in its server-managed app_metadata.roles array. Provision that role through a trusted administrator, preserve any existing buyer or artisan role, then refresh the session. No default administrator is created. The dashboard shows delivered INR sales, platform counts, seller applications, the support inbox, pending craft approvals and a read-only finance queue. This does not change the existing publishing policy.
+- **Seller verification** is available to artisans from Profile. Choose a published craft and describe how it was made. A reviewer sees a snapshot of the profile name, shop, selected craft, available original photo and explanation. Only another administrator can make the decision. Rejection or revocation requires a reason. Changing the profile or business name removes the badge and allows a new application. The badge appears on product detail pages. This voluntary review does not establish legal identity, certify product authenticity or authorize payouts.
+- **Customer support** is available from Profile or Help with this order on an order card. Only the author and administrators can access a ticket. A linked order must belong to the requester. Include a message when replying, resolving or reopening. Refresh to see new responses. Never submit passwords, government ID numbers or banking details.
+
+### Testing
+
+Run `npm run test:phase4` with the disposable PostgreSQL setup described above and PHASE1_TEST_URL set. It runs the full build and regression suite, including [Phase 4 HTTP tests](tests/operations.cjs). Without a test URL the database suites are skipped. The test server simulates Supabase authentication and external providers. Before rollout, verify access with separate test accounts for a buyer, an artisan and an administrator on native devices.

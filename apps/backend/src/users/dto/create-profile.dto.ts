@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreateProfileDto {
   @ApiProperty({
@@ -79,6 +79,7 @@ export class CreateProfileDto {
   })
   @IsString()
   @IsOptional()
+  @IsIn(['ARTISAN', 'BUYER', 'B2B_BUYER'])
   role?: string;
 
   @ApiPropertyOptional({

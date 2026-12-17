@@ -79,6 +79,8 @@ model User {
 
   profile             Profile?
   products            Product[]    @relation("ArtisanProducts")
+  sellerReviews SellerReview[]
+  tickets SupportTicket[]
   pushDevices PushDevice[]
   buyerOrders         Order[]      @relation("BuyerOrders")
   artisanOrders       Order[]      @relation("ArtisanOrders")
@@ -453,4 +455,71 @@ model PushJob {
   @@unique([eventId, deviceId])
   @@index([dueAt])
   @@map("push_jobs")
+}
+
+enum ReviewState {
+  PENDING
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+model SellerReview {
+  id String @id @default(uuid()) @db.Uuid
+  sellerId String @map("seller_id") @db.Uuid
+  seller User @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  // Only pending or approved applications hold this key.
+  activeSellerId String? @unique @map("active_seller_id") @db.Uuid
+  fullName String @map("full_name")
+  businessName String? @map("business_name")
+  statement String
+  sampleId String @map("sample_id") @db.Uuid
+  sampleTitle String @map("sample_title")
+  sampleImage String? @map("sample_image")
+  status ReviewState @default(PENDING)
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  reviewedAt DateTime? @map("reviewed_at")
+  reviewerId String? @map("reviewer_id") @db.Uuid
+  reason String?
+  revokedBy String? @map("revoked_by") @db.Uuid
+  revokedAt DateTime? @map("revoked_at")
+  @@index([status, submittedAt])
+  @@index([sellerId, submittedAt])
+  @@map("seller_reviews")
+}
+
+enum TicketState {
+  OPEN
+  ANSWERED
+  RESOLVED
+}
+
+model SupportTicket {
+  id String @id @default(uuid()) @db.Uuid
+  ownerId String @map("owner_id") @db.Uuid
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  orderId String? @map("order_id") @db.Uuid
+  category String
+  subject String
+  status TicketState @default(OPEN)
+  revision Int @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  messages TicketMessage[]
+  @@index([ownerId, updatedAt])
+  @@index([status, updatedAt])
+  @@map("support_tickets")
+}
+
+model TicketMessage {
+  id String @id @default(uuid()) @db.Uuid
+  ticketId String @map("ticket_id") @db.Uuid
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId String @map("author_id") @db.Uuid
+  staff Boolean
+  body String
+  revision Int
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([ticketId, revision])
+  @@map("ticket_messages")
 }

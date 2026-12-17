@@ -211,6 +211,16 @@ export default function ProfileScreen() {
           ) : null}
         </View>
 
+        <View className="mb-4 rounded-2xl border border-artisan-border bg-white p-4" style={{ gap: 10 }}>
+          {user?.app_metadata.roles?.includes('ADMIN') && (
+            <Button label={t('ops.admin')} onPress={() => router.push('/operations?mode=admin')} />
+          )}
+          {!isBuyer && role === 'ARTISAN' && (
+            <Button label={t('ops.verify')} variant="secondary" onPress={() => router.push('/operations?mode=verify')} />
+          )}
+          <Button label={t('ops.help')} variant="secondary" onPress={() => router.push('/operations')} />
+        </View>
+
         {/* Settings */}
         <View className="mb-6 rounded-2xl border border-artisan-border bg-white">
           <View className="p-4">

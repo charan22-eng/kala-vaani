@@ -297,6 +297,7 @@ export class MarketplaceService {
         artisan: {
           include: {
             profile: true,
+            sellerReviews: { where: { status: 'APPROVED' }, select: { fullName: true, businessName: true } },
           },
         },
       },
@@ -387,6 +388,8 @@ export class MarketplaceService {
       },
       artisan: {
         id: product.artisan.id,
+        verified: product.artisan.isActive && product.artisan.sellerReviews.some(review =>
+          review.fullName === product.artisan.profile?.fullName && review.businessName === product.artisan.profile.businessName),
         name: product.artisan.profile?.fullName || 'Master Artisan',
         businessName: product.artisan.profile?.businessName,
         bio: product.artisan.profile?.bio,

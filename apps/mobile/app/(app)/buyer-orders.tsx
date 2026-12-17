@@ -264,6 +264,8 @@ export default function BuyerOrdersScreen() {
           : null}
       </View>
 
+      <Button label={t('ops.orderHelp')} compact variant="ghost"
+        onPress={() => router.push({ pathname: '/operations', params: { orderId: item.id } })} />
       <DeliveryPanel order={item} buyer reload={() => fetchOrders(true)} />
       {Boolean(item.shippingAddress) ? (
         <View className="mt-1 flex-row items-start rounded-xl bg-stone-50 p-3">

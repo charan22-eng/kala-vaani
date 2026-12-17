@@ -69,6 +69,7 @@ interface ProductDetail {
     all: Array<{ id: string; url: string; mediaType: string }>;
   };
   artisan: {
+    verified?: boolean;
     id: string;
     name: string;
     businessName?: string | null;
@@ -395,6 +396,9 @@ export default function BuyerProductDetailScreen() {
               <Text className="text-lg font-bold text-artisan-slate">
                 {product.artisan?.name || 'Artisan'}
               </Text>
+              {product.artisan?.verified && (
+                <Text className="font-semibold text-artisan-success">✓ {t('ops.verified')}</Text>
+              )}
               <View className="flex-row items-center">
                 <MapPin color={COLORS.primary} size={15} />
                 <Text className="ml-1 text-base text-artisan-muted">

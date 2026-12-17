@@ -118,7 +118,8 @@ export class UserRepository {
    * Update an existing artisan profile
    */
   async updateProfile(userId: string, data: UpdateProfileDto): Promise<Profile> {
-    return this.prisma.profile.update({
+    return this.prisma.$transaction(async tx => {
+      const updated = await tx.profile.update({
       where: { userId },
       data: {
         ...(data.fullName !== undefined ? { fullName: data.fullName } : {}),
@@ -131,6 +132,18 @@ export class UserRepository {
         ...(data.avatarUrl !== undefined ? { avatarUrl: data.avatarUrl } : {}),
         ...(data.address !== undefined ? { address: data.address.trim() || null } : {}),
       },
+      });
+      if (data.fullName !== undefined || data.businessName !== undefined) {
+        const current = await tx.sellerReview.findUnique({ where: { activeSellerId: userId } });
+        if (current && (current.fullName !== updated.fullName || current.businessName !== updated.businessName)) {
+          await tx.sellerReview.updateMany({
+            where: { id: current.id, activeSellerId: userId },
+            data: { status: 'REVOKED', revokedAt: new Date(), activeSellerId: null,
+              reason: 'Profile name changed. Submit the updated details for review.' },
+          });
+        }
+      }
+      return updated;
     });
   }
 }

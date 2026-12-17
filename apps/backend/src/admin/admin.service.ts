@@ -79,7 +79,7 @@ export class AdminService {
    */
   async approveProduct(productId: string) {
     const product = await this.prisma.product.findUnique({
-      where: { id: productId },
+      where: { id: productId, status: ProductStatus.IN_REVIEW },
     });
 
     if (!product) {
@@ -87,13 +87,12 @@ export class AdminService {
     }
 
     const updated = await this.prisma.product.update({
-      where: { id: productId },
+      where: { id: productId, status: ProductStatus.IN_REVIEW },
       data: { status: ProductStatus.PUBLISHED },
     });
 
     this.logger.log(`Product ${productId} approved and set to PUBLISHED`);
 
-    // Trigger Phase 7 pgvector embedding generation asynchronously
     this.embeddingService
       .generateAndSaveProductEmbedding(productId)
       .catch((err) => {
@@ -105,7 +104,7 @@ export class AdminService {
     return {
       id: updated.id,
       status: updated.status,
-      message: 'Product approved and indexed for marketplace search.',
+      message: 'Product approved and queued for marketplace indexing.',
     };
   }
 
@@ -113,30 +112,20 @@ export class AdminService {
    * Aggregates platform statistics for the moderation dashboard.
    */
   async getPlatformStats() {
-    const [totalUsers, totalOrders, totalCrafts, pendingCount, orders] =
-      await Promise.all([
-        this.prisma.user.count(),
-        this.prisma.order.count(),
-        this.prisma.product.count(),
-        this.prisma.product.count({
-          where: { status: ProductStatus.IN_REVIEW },
+    const [totalUsers, totalOrders, totalCrafts, pendingReviewCount, revenue, pendingSellers, verifiedSellers, openTickets] =
+      await this.prisma.$transaction([
+        this.prisma.user.count(), this.prisma.order.count(), this.prisma.product.count(),
+        this.prisma.product.count({ where: { status: 'IN_REVIEW' } }),
+        this.prisma.order.aggregate({
+          where: { status: 'DELIVERED', currency: 'INR', paymentIssue: null,
+            OR: [{ razorpayOrderId: null }, { razorpayPaymentId: { not: null } }] },
+          _sum: { totalAmount: true },
         }),
-        this.prisma.order.findMany({
-          select: { totalAmount: true },
-        }),
+        this.prisma.sellerReview.count({ where: { status: 'PENDING' } }),
+        this.prisma.sellerReview.count({ where: { status: 'APPROVED' } }),
+        this.prisma.supportTicket.count({ where: { status: 'OPEN' } }),
       ]);
-
-    const totalRevenue = orders.reduce(
-      (sum, o) => sum + Number(o.totalAmount || 0),
-      0,
-    );
-
-    return {
-      totalUsers,
-      totalOrders,
-      totalCrafts,
-      pendingReviewCount: pendingCount,
-      totalRevenueINR: Math.round(totalRevenue),
-    };
+    return { totalUsers, totalOrders, totalCrafts, pendingReviewCount, pendingSellers, verifiedSellers,
+      openTickets, totalRevenueINR: Number(revenue._sum.totalAmount ?? 0) };
   }
 }
