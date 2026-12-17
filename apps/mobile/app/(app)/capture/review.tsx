@@ -19,8 +19,9 @@ import {
 
 import { useDraftStore } from '../../../src/store/useDraftStore';
 import { useAuthStore } from '../../../src/store/useAuthStore';
-import { supabase } from '../../../src/lib/supabase';
-import { getApiBaseUrl } from '../../../src/lib/api';
+import { newId, publish, saveDraft } from '../../../src/lib/offline';
+import type { ReviewFormData } from '../../../src/store/useDraftStore';
+import { ListingTools } from '../../../src/components/ListingTools';
 import { useT, type TranslateFn } from '../../../src/i18n';
 import {
   Text,
@@ -33,20 +34,9 @@ import {
   COLORS,
 } from '../../../src/components/ui';
 
-interface ReviewFormData {
-  title: string;
-  category: string;
-  craftType: string;
-  shortDescription: string;
-  materials: string;
-  suggestedPriceRange: string;
-  maxOrderLimit: string;
-  availableStock: string;
-}
-
 export default function ReviewScreen() {
   const router = useRouter();
-  const { t } = useT();
+  const { t, language } = useT();
   const insets = useSafeAreaInsets();
   const { role, isLoading } = useAuthStore();
 
@@ -57,97 +47,48 @@ export default function ReviewScreen() {
     }
   }, [role, isLoading, router]);
 
-  const { imageUri, imageUris, audioUri, aiGeneratedData, resetDraft } = useDraftStore();
+  const { saved, imageUri, imageUris, audioUri, aiGeneratedData, resetDraft } = useDraftStore();
   const [loadingState, setLoadingState] = useState<'idle' | 'publishing'>('idle');
 
-  const { control, handleSubmit } = useForm<ReviewFormData>({
-    defaultValues: {
-      title: aiGeneratedData?.title || 'Handcrafted Craft Piece',
-      category: aiGeneratedData?.category || 'Traditional Crafts',
-      craftType: aiGeneratedData?.craftType || 'Folk Art',
+  const { control, handleSubmit, getValues, setValue, watch } = useForm<ReviewFormData>({
+    defaultValues: saved?.data ?? {
+      costs: ['', '', '', '20'],
+      caption: [aiGeneratedData?.caption, aiGeneratedData?.tags?.map(tag =>
+        '#' + tag.replace(/[\s#]/g, '')).join(' ')].filter(Boolean).join('\n'),
+      title: aiGeneratedData?.title || '',
+      category: aiGeneratedData?.category || '',
+      craftType: aiGeneratedData?.craftType || '',
       shortDescription:
         aiGeneratedData?.shortDescription ||
-        'Handmade by traditional artisans with heritage techniques.',
+        '',
       materials:
-        aiGeneratedData?.materials?.join(', ') || 'Natural Materials, Pigments',
+        aiGeneratedData?.materials?.join(', ') || '',
       suggestedPriceRange: aiGeneratedData?.suggestedPriceRange || '',
       maxOrderLimit: '10',
       availableStock: '1',
     },
   });
 
-  const publishDraftPhase = async (data: ReviewFormData): Promise<string> => {
-    if (imageUris.length === 0) throw new Error('Product photo is missing.');
-
-    const { session } = useAuthStore.getState();
-    let accessToken = session?.access_token;
-    if (!accessToken) {
-      const { data: sessionData } = await supabase.auth.getSession();
-      accessToken = sessionData.session?.access_token;
-    }
-
-    if (!accessToken) {
-      router.replace('/(auth)/login');
-      throw new Error('Authentication Required');
-    }
-
-    const formData = new FormData();
-    // Every photo goes under "image"; the first one is the main photo
-    imageUris.forEach((uri, index) => {
-      const imageFilename = uri.split('/').pop() || `craft_photo_${index + 1}.jpg`;
-      const imageExt = imageFilename.split('.').pop()?.toLowerCase() || 'jpg';
-      const imageMime = imageExt === 'png' ? 'image/png' : 'image/jpeg';
-      formData.append('image', {
-        uri,
-        name: imageFilename,
-        type: imageMime,
-      } as any);
-    });
-
-    if (audioUri) {
-      const audioFilename = audioUri.split('/').pop() || 'craft_voice.m4a';
-      const audioExt = audioFilename.split('.').pop()?.toLowerCase() || 'm4a';
-      const audioMime =
-        audioExt === 'mp3' ? 'audio/mp3' : audioExt === 'wav' ? 'audio/wav' : 'audio/mp4';
-      formData.append('audio', {
-        uri: audioUri,
-        name: audioFilename,
-        type: audioMime,
-      } as any);
-    }
-
-    const catalogPayload = {
-      title: data.title.trim(),
-      category: data.category.trim(),
-      craftType: data.craftType.trim(),
-      shortDescription: data.shortDescription.trim(),
-      materials: data.materials.split(',').map((m) => m.trim()).filter(Boolean),
-      suggestedPriceRange: data.suggestedPriceRange.trim(),
-      maxOrderLimit: Number(data.maxOrderLimit),
-      availableStock: Number(data.availableStock),
-    };
-    formData.append('payload', JSON.stringify(catalogPayload));
-
-    const publishEndpoint = `${getApiBaseUrl()}/catalog/smart-publish`;
-    const response = await fetch(publishEndpoint, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      body: formData,
-    });
-    const responseData = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(responseData.message || 'Failed to publish craft');
-
-    const productId = responseData.id || responseData.product?.id;
-    if (!productId) throw new Error('Failed to publish craft');
-    return productId;
-  };
-
-  const handleBasicPublish = async (data: ReviewFormData) => {
+  const [id] = useState(() => saved?.id ?? newId());
+  const owner = useAuthStore(state => state.user?.id);
+  const submit = async (data: ReviewFormData, queue: boolean) => {
+    if (!owner || busy) return;
     try {
       setLoadingState('publishing');
-      const productId = await publishDraftPhase(data);
+      if (queue && (!data.title.trim() || !data.category.trim() || !data.suggestedPriceRange.trim()
+        || !/^\d+$/.test(data.availableStock) || !/^[1-9]\d*$/.test(data.maxOrderLimit))) {
+        Alert.alert(t('capture.saveFailed'), [t('capture.category'), t('capture.unitPrice'), t('catalog.stock'), t('capture.maxPerOrder')].join(' · '));
+        return;
+      }
+      const draft = await saveDraft({ id, owner, language: saved?.language ?? aiGeneratedData?.language ?? language, imageUris, audioUri, aiGeneratedData, data,
+        state: queue ? 'queued' : 'saved' });
+      if (useAuthStore.getState().user?.id !== owner) return;
+      useDraftStore.setState({ imageUris: draft.imageUris, imageUri: draft.imageUris[0], audioUri: draft.audioUri });
+      const productId = queue ? await publish(draft) : null;
+      if (useAuthStore.getState().user?.id !== owner) return;
       resetDraft();
-      router.replace(`/(app)/product/${productId}` as any);
+      if (queue && !productId) Alert.alert(t('local.queued'));
+      router.replace(productId ? `/(app)/product/${productId}` as any : '/(app)/dashboard');
     } catch (err: any) {
       Alert.alert(t('capture.saveFailed'), friendlyError(err.message, t));
     } finally {
@@ -306,14 +247,18 @@ export default function ReviewScreen() {
           )}
         />
 
-        {/* Actions */}
+        <ListingTools ai={aiGeneratedData} title={watch('title')} description={watch('shortDescription')}
+          caption={watch('caption')} setCaption={value => setValue('caption', value)}
+          values={watch('costs')} setValues={value => setValue('costs', value)}
+          apply={price => setValue('suggestedPriceRange', price, { shouldValidate: true })} />
         <View className="mt-2 border-t border-artisan-border pt-5" style={{ gap: 12 }}>
           <Button
-            label={t('common.save')}
+            label={t('local.save')} variant="secondary" disabled={busy} onPress={() => submit(getValues(), false)} />
+          <Button label={t('local.publish')}
             icon={Save}
             loading={loadingState === 'publishing'}
             disabled={busy}
-            onPress={handleSubmit(handleBasicPublish)}
+            onPress={handleSubmit(data => submit(data, true))}
           />
         </View>
       </ScrollView>

@@ -3,7 +3,24 @@ import { create } from 'zustand';
 /** Most photos one item can have (the backend accepts the same number) */
 export const MAX_PHOTOS = 5;
 
+export interface ReviewFormData {
+  caption: string;
+  costs: string[];
+  title: string;
+  category: string;
+  craftType: string;
+  shortDescription: string;
+  materials: string;
+  suggestedPriceRange: string;
+  maxOrderLimit: string;
+  availableStock: string;
+}
+
 export interface ProductCatalogData {
+  language?: string;
+  caption?: string;
+  questions?: string[];
+  tags?: string[];
   title: string;
   category: string;
   shortDescription: string;
@@ -13,6 +30,7 @@ export interface ProductCatalogData {
 }
 
 export interface DraftState {
+  saved?: { language?: string; id: string; data: ReviewFormData };
   /** All item photos in order; the first one is the main photo */
   imageUris: string[];
   /** The main photo (same as imageUris[0]) — used for the AI details */
@@ -41,6 +59,7 @@ export const useDraftStore = create<DraftState>((set) => ({
 
   resetDraft: () =>
     set({
+      saved: undefined,
       imageUris: [],
       imageUri: null,
       audioUri: null,

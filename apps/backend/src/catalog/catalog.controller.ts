@@ -1,6 +1,6 @@
 import { CatalogAiService } from './catalog-ai.service';
 import {
-  Controller,
+  Controller, Headers,
   Get,
   Post,
   Patch,
@@ -43,8 +43,8 @@ export class CatalogController {
   @UseInterceptors(FileFieldsInterceptor([
     { name: 'image', maxCount: 1 }, { name: 'audio', maxCount: 1 },
   ], { limits: { fileSize: 7 * 1024 * 1024, files: 2, fields: 0 } }))
-  analyze(@UploadedFiles() files: { image?: Express.Multer.File[]; audio?: Express.Multer.File[] }) {
-    return this.ai.analyze(files.image?.[0], files.audio?.[0]);
+  analyze(@Headers('x-catalog-language') language: string, @UploadedFiles() files: { image?: Express.Multer.File[]; audio?: Express.Multer.File[] }) {
+    return this.ai.analyze(files.image?.[0], files.audio?.[0], language);
   }
 
   @Get('my-crafts')

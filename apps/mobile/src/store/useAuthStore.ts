@@ -1,3 +1,4 @@
+import { useDraftStore } from './useDraftStore';
 import { changeAlerts } from '../lib/orderAlerts';
 import { loadCart } from './useCartStore';
 import { create } from 'zustand';
@@ -26,6 +27,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   setSession: (session: Session | null) => {
     const user = session?.user ?? null;
+    if (get().user?.id !== user?.id) useDraftStore.getState().resetDraft();
     void loadCart(user?.id ?? null);
     const role = user
       ? (user?.user_metadata?.role as string) ||
@@ -58,6 +60,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (error) {
       console.error('Error during signOut:', error);
     }
+    useDraftStore.getState().resetDraft();
     void loadCart(null);
     // Always clear local state (the onAuthStateChange listener may
     // already have done this, but we guarantee it here as a fallback).

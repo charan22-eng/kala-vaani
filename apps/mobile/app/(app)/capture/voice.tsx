@@ -263,6 +263,11 @@ export default function CaptureVoiceScreen() {
               />
             </View>
           )}
+          <Button variant="secondary" label={t('capture.fillMyself')} disabled={isRecording}
+            onPress={() => {
+              useDraftStore.getState().setAiGeneratedData(null);
+              router.push('/(app)/capture/review');
+            }} />
         </View>
       </ScrollView>
     </View>

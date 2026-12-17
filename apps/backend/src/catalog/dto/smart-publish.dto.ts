@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class SmartPublishDto {
+  language?: string;
+  clientDraftId?: string;
   @ApiProperty({
     description: 'Product Title',
     example: 'Handcrafted Terracotta Diya with Madhubani Motifs',

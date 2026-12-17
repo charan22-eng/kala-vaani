@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   Injectable,
   BadRequestException,
@@ -42,10 +43,25 @@ export class CatalogService {
     imageFiles: Express.Multer.File[],
     audioFile?: Express.Multer.File,
   ) {
+    if (typeof dto?.title !== 'string' || !dto.title.trim() || typeof dto.category !== 'string' || !dto.category.trim()) {
+      throw new BadRequestException('Enter a title and category.');
+    }
     if (!imageFiles.length) {
       throw new BadRequestException('A product craft image file is required for cataloging.');
     }
 
+    // Same draft on the same account always maps to one product, even after a lost response.
+    let productId: string | undefined;
+    if (dto?.clientDraftId !== undefined) {
+      if (typeof dto.clientDraftId !== 'string' || !/^[a-z0-9-]{16,80}$/.test(dto.clientDraftId)) {
+        throw new BadRequestException('Invalid draft ID.');
+      }
+      const key = createHash('sha256').update(user.id + ':' + dto.clientDraftId).digest('hex');
+      productId = [key.slice(0, 8), key.slice(8, 12), '4' + key.slice(13, 16),
+        '8' + key.slice(17, 20), key.slice(20, 32)].join('-');
+      const existing = await this.catalogRepository.findProductWithDetails(productId);
+      if (existing?.artisanId === user.id) return existing;
+    }
     const pricing = this.pricingService.calculateFromAiRange(dto.suggestedPriceRange);
     this.validateStock(dto.availableStock);
     if (typeof dto.maxOrderLimit !== 'number' || dto.maxOrderLimit < 1) {
@@ -82,11 +98,18 @@ export class CatalogService {
 
     // 4. Execute atomic database transaction
     const product = await this.catalogRepository.createPublishedProduct({
+      productId,
       artisanId: user.id,
       dto,
       imageUploads,
       audioUpload,
       pricing,
+    }).catch(async error => {
+      if (productId && error.code === 'P2002') {
+        const winner = await this.prisma.product.findFirst({ where: { id: productId, artisanId: user.id } });
+        if (winner) return winner;
+      }
+      throw error;
     });
 
     // 5. Generate and store pgvector semantic embedding for search

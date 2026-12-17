@@ -1,3 +1,5 @@
+import { DraftList } from '../../src/components/DraftList';
+import { useDraftStore } from '../../src/store/useDraftStore';
 import React, { useEffect } from 'react';
 import {
   View,
@@ -77,7 +79,7 @@ export default function DashboardScreen() {
 
         {/* Main action */}
         <TouchableOpacity
-          onPress={() => router.push('/(app)/capture/image')}
+          onPress={() => { useDraftStore.getState().resetDraft(); router.push('/(app)/capture/image'); }}
           activeOpacity={0.85}
           className="mb-6 flex-row items-center rounded-2xl bg-artisan-primary p-5"
         >
@@ -90,6 +92,8 @@ export default function DashboardScreen() {
           </View>
           <ChevronRight color="#FFFFFF" size={30} />
         </TouchableOpacity>
+
+        {user && role === 'ARTISAN' && <DraftList key={user.id} owner={user.id} />}
 
         {/* Shortcuts */}
         <SectionTitle title={t('home.goTo')} />

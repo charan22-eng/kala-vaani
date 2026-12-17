@@ -1,3 +1,4 @@
+import { useDraftStore } from '../../src/store/useDraftStore';
 import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
@@ -240,7 +241,7 @@ export default function CatalogScreen() {
             <Text className="text-2xl font-bold text-artisan-slate">{t('tabs.myItems')}</Text>
           </View>
           <TouchableOpacity
-            onPress={() => router.push('/(app)/capture/image')}
+            onPress={() => { useDraftStore.getState().resetDraft(); router.push('/(app)/capture/image'); }}
             activeOpacity={0.8}
             className="h-12 flex-row items-center rounded-xl bg-artisan-primary px-4"
           >
@@ -310,7 +311,7 @@ export default function CatalogScreen() {
                 <Button
                   label={t('capture.takePhoto')}
                   icon={Camera}
-                  onPress={() => router.push('/(app)/capture/image')}
+                  onPress={() => { useDraftStore.getState().resetDraft(); router.push('/(app)/capture/image'); }}
                 />
               }
             />

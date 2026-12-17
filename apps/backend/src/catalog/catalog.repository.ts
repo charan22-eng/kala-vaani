@@ -11,6 +11,7 @@ import { UploadResult } from '../storage/supabase-storage.service';
 import { CalculatedPricing } from '../pricing/pricing.service';
 
 export interface CreateProductTransactionParams {
+  productId?: string;
   artisanId: string;
   dto: SmartPublishDto;
   imageUploads: UploadResult[];
@@ -43,6 +44,7 @@ export class CatalogRepository {
       // 1. Create Core Product
       const product = await tx.product.create({
         data: {
+          id: params.productId,
           artisanId,
           category: dto.category,
           status: ProductStatus.PUBLISHED,
@@ -57,7 +59,7 @@ export class CatalogRepository {
       await tx.productTranslation.create({
         data: {
           productId: product.id,
-          languageCode: 'en',
+          languageCode: dto.language === 'hi' || dto.language === 'te' ? dto.language : 'en',
           title: dto.title,
           shortDescription: dto.shortDescription,
           features: materialsArray,

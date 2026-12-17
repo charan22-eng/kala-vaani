@@ -59,16 +59,17 @@ export default function ProcessingScreen() {
       return;
     }
 
+    let stepInterval: ReturnType<typeof setInterval> | undefined;
     try {
       setError(null);
       setLoadingStep(0);
 
-      const stepInterval = setInterval(() => {
+      stepInterval = setInterval(() => {
         setLoadingStep((prev) => (prev < steps.length - 1 ? prev + 1 : prev));
       }, 1800);
 
       const catalogData = await generateProductCatalog(imageUri, audioUri);
-      clearInterval(stepInterval);
+
 
       setAiGeneratedData(catalogData);
       router.replace('/(app)/capture/review');
@@ -78,6 +79,8 @@ export default function ProcessingScreen() {
         err.message ||
           'Could not analyze craft with AI. Please check your internet or retry.',
       );
+    } finally {
+      clearInterval(stepInterval);
     }
   };
 
@@ -86,15 +89,7 @@ export default function ProcessingScreen() {
   }, [imageUri, audioUri]);
 
   const handleManualFallback = () => {
-    // Provide a default template so the artisan can fill the review form directly
-    setAiGeneratedData({
-      title: 'Handmade Craft',
-      category: 'Traditional Crafts',
-      shortDescription: 'Handcrafted piece made with traditional methods.',
-      materials: ['Handmade Materials'],
-      craftType: 'Traditional Art',
-      suggestedPriceRange: '',
-    });
+    setAiGeneratedData(null);
     router.replace('/(app)/capture/review');
   };
 

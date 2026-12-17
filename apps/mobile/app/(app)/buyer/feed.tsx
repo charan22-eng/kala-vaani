@@ -1,3 +1,4 @@
+import { publicFeed } from '../../../src/lib/publicFeed';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
@@ -79,18 +80,14 @@ export default function BuyerFeedScreen() {
 
   const cartCount = getTotalCount();
 
+  const [cached, setCached] = useState('');
   const fetchFeed = async () => {
     try {
-      const baseUrl = getApiBaseUrl();
-      const res = await fetch(`${baseUrl}/marketplace/feed`);
-      if (res.ok) {
-        const data: FeedItem[] = await res.json();
-        if (Array.isArray(data)) {
-          setItems(data);
-        }
-      }
-    } catch (err) {
-      console.warn('Could not fetch marketplace feed from backend:', err);
+      const { items, time } = await publicFeed<FeedItem>(getApiBaseUrl());
+      setItems(items);
+      setCached(time ? t('local.cache') + ' · ' + new Date(time).toLocaleString() : '');
+    } catch {
+      setCached(t('common.noInternet'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -380,6 +377,7 @@ export default function BuyerFeedScreen() {
         ) : null}
       </View>
 
+      {!!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
       {loading ? (
         <View key="loading" className="flex-1">
           <Loading />

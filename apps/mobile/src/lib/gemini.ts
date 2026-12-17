@@ -1,3 +1,4 @@
+import { useLanguageStore } from '../store/useLanguageStore';
 import { getApiBaseUrl } from './api';
 import { useAuthStore } from '../store/useAuthStore';
 import type { ProductCatalogData } from '../store/useDraftStore';
@@ -47,7 +48,7 @@ export async function generateProductCatalog(
     body.append('audio', { uri: audioUri, name: 'voice.m4a', type: getMimeType(audioUri, 'audio/mp4') } as any);
   }
   const res = await fetch(getApiBaseUrl() + '/catalog/analyze', {
-    method: 'POST', headers: { Authorization: 'Bearer ' + token }, body,
+    method: 'POST', headers: { 'X-Catalog-Language': useLanguageStore.getState().language, Authorization: 'Bearer ' + token }, body,
   });
   if (!res.ok) throw new Error('Catalog AI unavailable. Retry or enter details manually.');
   return res.json();
