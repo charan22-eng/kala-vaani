@@ -287,10 +287,12 @@ npm run start:dev
 Backend
 
 ```
-http://localhost:3000/api
+http://localhost:3000/api/v1
 ```
 
-Swagger
+See the [release guide](PHASE6.md) for automated checks, health probes and production settings.
+
+Swagger (development)
 
 ```
 http://localhost:3000/api/docs

@@ -15,13 +15,15 @@ services:
       npm run build --workspace=@artisan/database &&
       npm run build --workspace=@artisan/backend
     startCommand: node apps/backend/dist/main.js
-    healthCheckPath: /api/docs
-    autoDeploy: true
+    healthCheckPath: /api/v1/health/ready
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: NODE_ENV
         value: production
+      - key: ENABLE_SWAGGER
+        value: "false"
       - key: API_PREFIX
         value: api/v1
       # Supabase (same values as apps/backend/.env)

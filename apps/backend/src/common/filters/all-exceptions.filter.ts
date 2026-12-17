@@ -38,14 +38,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       switch (exception.code) {
         case 'P2002': {
           status = HttpStatus.CONFLICT;
-          const target = (exception.meta?.target as string[]) || [];
-          message = `Unique constraint violation on field(s): ${target.join(', ')}`;
+          message = 'Record already exists';
           errorName = 'Conflict';
           break;
         }
         case 'P2025': {
           status = HttpStatus.NOT_FOUND;
-          message = (exception.meta?.cause as string) || 'Record not found';
+          message = 'Record not found';
           errorName = 'NotFound';
           break;
         }
@@ -55,36 +54,29 @@ export class AllExceptionsFilter implements ExceptionFilter {
           errorName = 'BadRequest';
           break;
         }
-        default: {
-          status = HttpStatus.BAD_REQUEST;
-          message = `Database query error [${exception.code}]`;
-          errorName = 'DatabaseError';
-        }
+        default:
+          status = HttpStatus.INTERNAL_SERVER_ERROR;
       }
-    } else if (exception instanceof Error) {
-      message = exception.message;
-      errorName = exception.name;
     }
 
+    if (status >= 500) {
+      errorName = status === 503 ? 'ServiceUnavailable' : 'InternalServerError';
+      message = status === 503 ? 'Service unavailable' : 'Internal server error';
+    }
+    const requestId = response.getHeader('X-Request-Id');
     const errorResponse = {
+      requestId,
       statusCode: status,
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.path,
       method: request.method,
       error: errorName,
       message,
     };
 
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(
-        `${request.method} ${request.url} failed with status ${status}: ${JSON.stringify(message)}`,
-        exception instanceof Error ? exception.stack : undefined,
-      );
-    } else {
-      this.logger.warn(
-        `${request.method} ${request.url} returned status ${status}: ${JSON.stringify(message)}`,
-      );
-    }
+    const summary = [requestId, request.method, request.route?.path || 'unmatched', status].join(' ');
+    if (status >= 500) this.logger.error(summary);
+    else this.logger.warn(summary);
 
     response.status(status).json(errorResponse);
   }

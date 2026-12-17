@@ -71,9 +71,9 @@ export class JwtAuthGuard implements CanActivate {
 
       request.user = authenticatedUser;
       return true;
-    } catch (err: any) {
-      this.logger.warn(`JWT validation failed: ${err.message}`);
-      throw new UnauthorizedException(err.message || 'Authentication failed.');
+    } catch {
+      this.logger.warn('JWT validation failed');
+      throw new UnauthorizedException('Invalid or expired authentication token.');
     }
   }
 }

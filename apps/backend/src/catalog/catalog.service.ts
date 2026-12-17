@@ -188,7 +188,7 @@ export class CatalogService {
     try {
       return await this.catalogRepository.updateProductStatus(productId, artisanId, status);
     } catch (err: any) {
-      throw new BadRequestException(err.message || 'Could not update craft status');
+      throw new BadRequestException('Could not update craft status');
     }
   }
 
@@ -213,7 +213,7 @@ export class CatalogService {
     try {
       return await this.catalogRepository.deleteProduct(productId, artisanId);
     } catch (err: any) {
-      throw new BadRequestException(err.message || 'Could not delete craft');
+      throw new BadRequestException('Could not delete craft');
     }
   }
 }
