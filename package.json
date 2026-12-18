@@ -10,7 +10,8 @@
     "test:phase5": "npm run build -w @artisan/database && npm run build -w @artisan/backend && tsc -p apps/mobile --noEmit && node --test --test-force-exit --test-concurrency=1 tests/phase1.test.cjs tests/phase2.test.cjs tests/phase5.test.cjs",
     "test:phase6": "node scripts/check-test-db.cjs && prisma validate --schema packages/database/prisma/schema.prisma && npm run build -w @artisan/database && npm run build -w @artisan/backend && tsc -p apps/mobile --noEmit && node --test --test-force-exit --test-concurrency=1 tests/phase1.test.cjs tests/phase2.test.cjs tests/phase5.test.cjs tests/phase6.test.cjs",
     "export:mobile": "npm run export:release -w @artisan/mobile",
-    "test:phase7": "node scripts/check-test-db.cjs && prisma validate --schema packages/database/prisma/schema.prisma && npm run build -w @artisan/database && npm run build -w @artisan/backend && tsc -p apps/mobile --noEmit && node --test --test-force-exit --test-concurrency=1 tests/phase1.test.cjs tests/phase2.test.cjs tests/phase5.test.cjs tests/phase6.test.cjs tests/phase7.test.cjs"
+    "test:phase7": "node scripts/check-test-db.cjs && prisma validate --schema packages/database/prisma/schema.prisma && npm run build -w @artisan/database && npm run build -w @artisan/backend && tsc -p apps/mobile --noEmit && node --test --test-force-exit --test-concurrency=1 tests/phase1.test.cjs tests/phase2.test.cjs tests/phase5.test.cjs tests/phase6.test.cjs tests/phase7.test.cjs",
+    "test:phase8": "node scripts/check-test-db.cjs && prisma validate --schema packages/database/prisma/schema.prisma && npm run build -w @artisan/database && npm run build -w @artisan/backend && tsc -p apps/mobile --noEmit && node --test --test-force-exit --test-concurrency=1 tests/phase1.test.cjs tests/phase2.test.cjs tests/phase5.test.cjs tests/phase6.test.cjs tests/phase7.test.cjs tests/phase8.test.cjs"
   },
   "workspaces": [
     "apps/*",

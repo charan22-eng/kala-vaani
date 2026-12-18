@@ -1,3 +1,4 @@
+import { useRecommendations } from '../../../src/lib/useRecommendations';
 import { SaveCraft } from '../../../src/components/SaveCraft';
 import { useWishlist, loadWishlist, type Craft as FeedItem } from '../../../src/store/useWishlist';
 import { mergePage, nextPage, publicFeed } from '../../../src/lib/publicFeed';
@@ -15,7 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  Search, Heart,
+  Search, Heart, Sparkles,
   MapPin,
   ShoppingBag,
   LogOut,
@@ -53,9 +54,12 @@ export default function BuyerFeedScreen() {
   }, [role, isLoading, router]);
 
   const [feed, setItems] = useState<FeedItem[]>([]);
-  const [savedOnly, setSavedOnly] = useState(false);
+  const [mode, setMode] = useState<'explore' | 'you' | 'saved'>('explore');
+  const savedOnly = mode === 'saved';
+  const forYou = mode === 'you';
+  const picks = useRecommendations(forYou ? session?.user.id ?? '' : '', session?.access_token);
   const wishlist = useWishlist();
-  const items = savedOnly ? wishlist.items : feed;
+  const items = savedOnly ? wishlist.items : forYou ? picks.items : feed;
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
   const [paging, setPaging] = useState(false);
@@ -111,6 +115,7 @@ export default function BuyerFeedScreen() {
 
   const onRefresh = () => {
     if (paging || refreshing) return;
+    if (forYou) return picks.reload();
     if (savedOnly && session) {
       void loadWishlist(session.user.id, session.access_token);
       return;
@@ -203,12 +208,19 @@ export default function BuyerFeedScreen() {
   };
 
   const renderCraftCard = ({ item }: { item: FeedItem }) => {
+    const reason = forYou ? picks.items.find(p => p.id === item.id)?.reason : undefined;
     const cartItem = cartItems.find((i) => i.id === item.id);
     const inCartQty = cartItem ? cartItem.quantity : 0;
     const maxLimit = item.baseStock ?? 0;
 
     return (
       <View className="mb-4 overflow-hidden rounded-2xl border border-artisan-border bg-white">
+        {reason && <View className="flex-row items-center bg-artisan-light px-4 py-2">
+          <Sparkles size={16} color={COLORS.primary} />
+          <Text className="ml-2 flex-1 text-sm font-semibold text-artisan-primary">
+            {t(reason === 'wishlist' ? 'pick.wishlist' : reason === 'purchase' ? 'pick.purchase' : 'pick.recent')}
+          </Text>
+        </View>}
         <TouchableOpacity
           onPress={() => router.push(`/(app)/buyer/product/${item.id}` as any)}
           activeOpacity={0.9}
@@ -250,7 +262,7 @@ export default function BuyerFeedScreen() {
             </View>
           </View>
         </TouchableOpacity>
-        <View className="absolute right-3 top-3"><SaveCraft item={item} /></View>
+        <View className="absolute right-3" style={{ top: reason ? 48 : 12 }}><SaveCraft item={item} /></View>
 
         <View className="flex-row items-center p-4" style={{ gap: 10 }}>
           {!maxLimit || !item.price ? <Text className="flex-1 text-artisan-muted">{t('buyer.unavailable')}</Text> : inCartQty === 0 ? (
@@ -314,8 +326,8 @@ export default function BuyerFeedScreen() {
       <View className="border-b border-artisan-border bg-white px-4 pb-3 pt-1">
         <View className="flex-row items-center">
           <View className="flex-1">
-            <Text className="text-2xl font-bold text-artisan-slate">{t(savedOnly ? 'wish.title' : 'buyer.feedTitle')}</Text>
-            <Text className="text-base text-artisan-muted">{t('buyer.feedSub')}</Text>
+            <Text className="text-2xl font-bold text-artisan-slate">{t(savedOnly ? 'wish.title' : forYou ? 'pick.you' : 'buyer.feedTitle')}</Text>
+            <Text className="text-base text-artisan-muted">{t(forYou ? 'pick.sub' : 'buyer.feedSub')}</Text>
           </View>
           <TouchableOpacity
             onPress={() => router.navigate('/(app)/cart')}
@@ -354,7 +366,7 @@ export default function BuyerFeedScreen() {
             className="mr-2 h-12 w-12 items-center justify-center rounded-xl bg-artisan-light"
             onPress={() => {
               if (!savedOnly && session) void loadWishlist(session.user.id, session.access_token);
-              setSavedOnly(!savedOnly);
+              setMode(savedOnly ? 'explore' : 'saved');
               handleResetFilters();
             }}>
             <Heart size={22} color={COLORS.primary} fill={savedOnly ? COLORS.primary : 'transparent'} />
@@ -374,6 +386,10 @@ export default function BuyerFeedScreen() {
           </TouchableOpacity>
         </View>
 
+        {!savedOnly && <View className="mt-3 flex-row" style={{ gap: 8 }}>
+          <Chip label={t('pick.all')} selected={!forYou} onPress={() => { setMode('explore'); handleResetFilters(); }} />
+          <Chip label={t('pick.you')} selected={forYou} onPress={() => { setMode('you'); handleResetFilters(); }} />
+        </View>}
         {availableCategories.length > 1 ? (
           <ScrollView
             horizontal
@@ -404,32 +420,37 @@ export default function BuyerFeedScreen() {
         ) : null}
       </View>
 
-      {!savedOnly && !!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
+      {mode === 'explore' && !!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
       {savedOnly && wishlist.failed && <Button label={t('wish.failure')} variant="secondary" onPress={onRefresh} />}
-      {(savedOnly ? wishlist.busy && !wishlist.ready : loading) ? (
+      {(savedOnly ? wishlist.busy && !wishlist.ready : forYou ? picks.loading : loading) ? (
         <View key="loading" className="flex-1">
           <Loading />
         </View>
       ) : (
         <FlatList
-          key="list"
+          key={mode}
           data={filteredItems}
           keyExtractor={(item) => item.id}
           renderItem={renderCraftCard}
           contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
           refreshControl={
             <RefreshControl
-              refreshing={savedOnly ? wishlist.busy : refreshing}
+              refreshing={savedOnly ? wishlist.busy : forYou ? picks.refreshing : refreshing}
               onRefresh={onRefresh}
               tintColor={COLORS.primary}
               colors={[COLORS.primary]}
             />
           }
-          ListFooterComponent={!savedOnly && more ? (
+          ListFooterComponent={mode === 'explore' && more ? (
             <Button label={t(retry ? 'wish.retry' : 'wish.more')} variant="secondary"
               onPress={loadMore} loading={paging} disabled={paging || refreshing} />
           ) : null}
-          ListEmptyComponent={savedOnly && !hasActiveFilter ? (
+          ListEmptyComponent={forYou && (picks.failed || !hasActiveFilter) ? (
+            <EmptyState icon={Sparkles} title={t(picks.failed ? 'pick.retry' : 'pick.empty')}
+              subtitle={t(picks.failed ? 'common.noInternet' : 'pick.hint')}
+              action={<Button label={t(picks.failed ? 'common.tryAgain' : 'pick.all')}
+                onPress={() => { if (picks.failed) picks.reload(); else setMode('explore'); }} />} />
+          ) : savedOnly && !hasActiveFilter ? (
             wishlist.failed ? null : <EmptyState icon={Heart} title={t('wish.empty')} subtitle={t('wish.hint')} />
           ) :
             <EmptyState

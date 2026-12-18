@@ -1,3 +1,4 @@
+import { SimilarCrafts } from '../../../../src/components/SimilarCrafts';
 import { SaveCraft } from '../../../../src/components/SaveCraft';
 import React, { useEffect, useState } from 'react';
 import {
@@ -436,6 +437,8 @@ export default function BuyerProductDetailScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        <SimilarCrafts id={product.id} />
 
         {/* Reviews */}
         <View className="mt-3 border-b border-artisan-border bg-white p-4">
