@@ -1,4 +1,6 @@
-import { publicFeed } from '../../../src/lib/publicFeed';
+import { SaveCraft } from '../../../src/components/SaveCraft';
+import { useWishlist, loadWishlist, type Craft as FeedItem } from '../../../src/store/useWishlist';
+import { mergePage, nextPage, publicFeed } from '../../../src/lib/publicFeed';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   View,
@@ -13,7 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import {
-  Search,
+  Search, Heart,
   MapPin,
   ShoppingBag,
   LogOut,
@@ -30,24 +32,8 @@ import { useCartStore } from '../../../src/store/useCartStore';
 import { getApiBaseUrl } from '../../../src/lib/api';
 import { Text, Button, Chip, EmptyState, Loading, COLORS } from '../../../src/components/ui';
 import { useT } from '../../../src/i18n';
-import { ProductStatsLine, type ProductRating } from '../../../src/components/Reviews';
+import { ProductStatsLine } from '../../../src/components/Reviews';
 
-interface FeedItem {
-  id: string;
-  title: string;
-  category: string;
-  craftType?: string | null;
-  shortDescription?: string | null;
-  artisanName: string;
-  artisanRegion?: string | null;
-  price?: number | null;
-  currency: string;
-  thumbnailUrl: string | null;
-  marketingUrl?: string | null;
-  baseStock?: number;
-  buyerCount?: number;
-  rating?: ProductRating;
-}
 
 type PriceFilter = 'ALL' | 'UNDER_1000' | '1000_TO_5000' | 'ABOVE_5000';
 type SortOption = 'DEFAULT' | 'PRICE_LOW' | 'PRICE_HIGH';
@@ -56,7 +42,7 @@ export default function BuyerFeedScreen() {
   const router = useRouter();
   const { t, language } = useT();
   const insets = useSafeAreaInsets();
-  const { signOut, role, isLoading } = useAuthStore();
+  const { signOut, role, isLoading, session } = useAuthStore();
   const { addToCart, updateQuantity, items: cartItems, getTotalCount } = useCartStore();
 
   // Role Protection Guard: Artisans must never access Buyer Feed
@@ -66,7 +52,29 @@ export default function BuyerFeedScreen() {
     }
   }, [role, isLoading, router]);
 
-  const [items, setItems] = useState<FeedItem[]>([]);
+  const [feed, setItems] = useState<FeedItem[]>([]);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const wishlist = useWishlist();
+  const items = savedOnly ? wishlist.items : feed;
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
+  const [paging, setPaging] = useState(false);
+  const [retry, setRetry] = useState(false);
+  const loadMore = async () => {
+    if (paging || refreshing || !more) return;
+    setPaging(true);
+    try {
+      const rows = await nextPage<FeedItem>(getApiBaseUrl(), page + 1);
+      setItems(old => mergePage(old, rows));
+      setPage(page + 1);
+      setMore(rows.length === 20);
+      setRetry(false);
+    } catch {
+      setRetry(true);
+    } finally {
+      setPaging(false);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -85,6 +93,9 @@ export default function BuyerFeedScreen() {
     try {
       const { items, time } = await publicFeed<FeedItem>(getApiBaseUrl());
       setItems(items);
+      setPage(1);
+      setMore(!time && items.length === 20);
+      setRetry(false);
       setCached(time ? t('local.cache') + ' · ' + new Date(time).toLocaleString() : '');
     } catch {
       setCached(t('common.noInternet'));
@@ -99,6 +110,11 @@ export default function BuyerFeedScreen() {
   }, []);
 
   const onRefresh = () => {
+    if (paging || refreshing) return;
+    if (savedOnly && session) {
+      void loadWishlist(session.user.id, session.access_token);
+      return;
+    }
     setRefreshing(true);
     fetchFeed();
   };
@@ -130,7 +146,7 @@ export default function BuyerFeedScreen() {
 
     // Price Filter
     if (selectedPriceFilter === 'UNDER_1000') {
-      result = result.filter((item) => (item.price || 0) < 1000);
+      result = result.filter((item) => !!item.price && item.price < 1000);
     } else if (selectedPriceFilter === '1000_TO_5000') {
       result = result.filter(
         (item) => (item.price || 0) >= 1000 && (item.price || 0) <= 5000,
@@ -141,7 +157,7 @@ export default function BuyerFeedScreen() {
 
     // Sorting
     if (selectedSort === 'PRICE_LOW') {
-      result.sort((a, b) => (a.price || 0) - (b.price || 0));
+      result.sort((a, b) => (a.price || Infinity) - (b.price || Infinity));
     } else if (selectedSort === 'PRICE_HIGH') {
       result.sort((a, b) => (b.price || 0) - (a.price || 0));
     }
@@ -234,6 +250,7 @@ export default function BuyerFeedScreen() {
             </View>
           </View>
         </TouchableOpacity>
+        <View className="absolute right-3 top-3"><SaveCraft item={item} /></View>
 
         <View className="flex-row items-center p-4" style={{ gap: 10 }}>
           {!maxLimit || !item.price ? <Text className="flex-1 text-artisan-muted">{t('buyer.unavailable')}</Text> : inCartQty === 0 ? (
@@ -297,7 +314,7 @@ export default function BuyerFeedScreen() {
       <View className="border-b border-artisan-border bg-white px-4 pb-3 pt-1">
         <View className="flex-row items-center">
           <View className="flex-1">
-            <Text className="text-2xl font-bold text-artisan-slate">{t('buyer.feedTitle')}</Text>
+            <Text className="text-2xl font-bold text-artisan-slate">{t(savedOnly ? 'wish.title' : 'buyer.feedTitle')}</Text>
             <Text className="text-base text-artisan-muted">{t('buyer.feedSub')}</Text>
           </View>
           <TouchableOpacity
@@ -331,6 +348,16 @@ export default function BuyerFeedScreen() {
           >
             <Search color={COLORS.primary} size={22} />
             <Text className="ml-2 flex-1 text-base text-artisan-muted">{t('buyer.search')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityLabel={t('wish.title')} accessibilityRole="button"
+            accessibilityState={{ selected: savedOnly }}
+            className="mr-2 h-12 w-12 items-center justify-center rounded-xl bg-artisan-light"
+            onPress={() => {
+              if (!savedOnly && session) void loadWishlist(session.user.id, session.access_token);
+              setSavedOnly(!savedOnly);
+              handleResetFilters();
+            }}>
+            <Heart size={22} color={COLORS.primary} fill={savedOnly ? COLORS.primary : 'transparent'} />
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setFilterModalVisible(true)}
@@ -377,8 +404,9 @@ export default function BuyerFeedScreen() {
         ) : null}
       </View>
 
-      {!!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
-      {loading ? (
+      {!savedOnly && !!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
+      {savedOnly && wishlist.failed && <Button label={t('wish.failure')} variant="secondary" onPress={onRefresh} />}
+      {(savedOnly ? wishlist.busy && !wishlist.ready : loading) ? (
         <View key="loading" className="flex-1">
           <Loading />
         </View>
@@ -391,13 +419,19 @@ export default function BuyerFeedScreen() {
           contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
           refreshControl={
             <RefreshControl
-              refreshing={refreshing}
+              refreshing={savedOnly ? wishlist.busy : refreshing}
               onRefresh={onRefresh}
               tintColor={COLORS.primary}
               colors={[COLORS.primary]}
             />
           }
-          ListEmptyComponent={
+          ListFooterComponent={!savedOnly && more ? (
+            <Button label={t(retry ? 'wish.retry' : 'wish.more')} variant="secondary"
+              onPress={loadMore} loading={paging} disabled={paging || refreshing} />
+          ) : null}
+          ListEmptyComponent={savedOnly && !hasActiveFilter ? (
+            wishlist.failed ? null : <EmptyState icon={Heart} title={t('wish.empty')} subtitle={t('wish.hint')} />
+          ) :
             <EmptyState
               icon={ShoppingBag}
               title={t('buyer.noItemsFound')}

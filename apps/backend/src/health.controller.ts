@@ -19,7 +19,7 @@ export class HealthController {
     // Bound the number of pending queries even if the database stalls.
     const probe = this.pending ??= this.db.$queryRaw`
       SELECT p.available_stock, o.stock_debited, t.id
-      FROM products p, orders o, support_tickets t WHERE FALSE
+      FROM products p, orders o, support_tickets t, wishlist_items w WHERE FALSE
     `.finally(() => { this.pending = undefined; });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

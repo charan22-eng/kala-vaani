@@ -1,3 +1,4 @@
+import { SaveCraft } from '../../../src/components/SaveCraft';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react-native';
 import { getApiBaseUrl } from '../../../src/lib/api';
 import { useCartStore } from '../../../src/store/useCartStore';
-import { Text, Chip, EmptyState, Loading, COLORS } from '../../../src/components/ui';
+import { Button, Text, Chip, EmptyState, Loading, COLORS } from '../../../src/components/ui';
 import { useT, fontFor } from '../../../src/i18n';
 import { ProductStatsLine, type ProductRating } from '../../../src/components/Reviews';
 
@@ -77,45 +78,47 @@ export default function BuyerSearchScreen() {
   const searchTimeout = useRef<NodeJS.Timeout | null>(null);
 
 
-  const getBaseApiUrl = () => {
-    return getApiBaseUrl();
+  const active = useRef<AbortController | null>(null);
+  const [failed, setFailed] = useState(false);
+  const cancel = () => {
+    if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    active.current?.abort();
+    active.current = null;
   };
+  useEffect(() => cancel, []);
 
   const executeSearch = async (text: string) => {
-    if (!text || !text.trim()) {
-      setResults([]);
-      setSearched(false);
-      setLoading(false);
-      return;
-    }
-
+    cancel();
+    if (!text.trim()) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const timer = setTimeout(() => controller.abort(), 12000);
     setLoading(true);
     setSearched(true);
-
+    setFailed(false);
     try {
-      const res = await fetch(
-        `${getBaseApiUrl()}/marketplace/search?q=${encodeURIComponent(text.trim())}`,
-      );
-      if (res.ok) {
-        const data: SearchResult[] = await res.json();
-        setResults(data);
-      } else {
+      const res = await fetch(getApiBaseUrl() + '/marketplace/search?q=' + encodeURIComponent(text.trim()),
+        { signal: controller.signal });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!Array.isArray(data)) throw Error();
+      if (active.current === controller) setResults(data);
+    } catch {
+      if (active.current === controller) {
         setResults([]);
+        setFailed(true);
       }
-    } catch (err) {
-      console.warn('Semantic search error:', err);
-      setResults([]);
     } finally {
-      setLoading(false);
+      clearTimeout(timer);
+      if (active.current === controller) setLoading(false);
     }
   };
 
   const handleQueryChange = (text: string) => {
+    cancel();
     setQuery(text);
-    if (searchTimeout.current) {
-      clearTimeout(searchTimeout.current);
-    }
-
+    setFailed(false);
+    setLoading(!!text.trim());
     if (!text.trim()) {
       setResults([]);
       setSearched(false);
@@ -173,6 +176,7 @@ export default function BuyerSearchScreen() {
         </TouchableOpacity>
 
         <View className="mt-3 flex-row" style={{ gap: 10 }}>
+          <SaveCraft item={item} />
           {!maxLimit || !item.price ? <Text className="flex-1 text-artisan-muted">{t('buyer.unavailable')}</Text> : inCartQty === 0 ? (
             <TouchableOpacity
               key="add"
@@ -270,11 +274,7 @@ export default function BuyerSearchScreen() {
             />
             {query.length > 0 ? (
               <TouchableOpacity
-                onPress={() => {
-                  setQuery('');
-                  setResults([]);
-                  setSearched(false);
-                }}
+                onPress={() => handleQueryChange('')}
                 accessibilityLabel="Clear search"
                 className="h-10 w-10 items-center justify-center rounded-full bg-stone-100"
               >
@@ -294,6 +294,11 @@ export default function BuyerSearchScreen() {
       {loading ? (
         <View key="loading" className="flex-1">
           <Loading label={t('buyer.searching')} />
+        </View>
+      ) : failed ? (
+        <View className="flex-1 justify-center p-4">
+          <EmptyState icon={Search} title={t('common.noInternet')} subtitle={query}
+            action={<Button label={t('common.tryAgain')} onPress={() => executeSearch(query)} />} />
         </View>
       ) : searched && results.length === 0 ? (
         <View key="empty" className="flex-1 justify-center p-4">

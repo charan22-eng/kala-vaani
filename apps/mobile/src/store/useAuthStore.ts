@@ -1,3 +1,4 @@
+import { loadWishlist } from './useWishlist';
 import { useDraftStore } from './useDraftStore';
 import { changeAlerts } from '../lib/orderAlerts';
 import { loadCart } from './useCartStore';
@@ -34,6 +35,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         (user?.app_metadata?.roles as string[])?.[0] ||
         'ARTISAN'
       : '';
+    void loadWishlist(user && (role === 'BUYER' || role === 'B2B_BUYER') ? user.id : null, session?.access_token);
     const hasCompletedOnboarding = !!user?.user_metadata?.onboarded;
 
     set({
@@ -45,7 +47,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     });
   },
 
-  setRole: (role: string) => set({ role }),
+  setRole: (role: string) => {
+    const { session } = get();
+    void loadWishlist(session && (role === 'BUYER' || role === 'B2B_BUYER') ? session.user.id : null, session?.access_token);
+    set({ role });
+  },
 
   setOnboarded: (hasCompletedOnboarding: boolean) =>
     set({ hasCompletedOnboarding }),
@@ -61,6 +67,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       console.error('Error during signOut:', error);
     }
     useDraftStore.getState().resetDraft();
+    void loadWishlist(null);
     void loadCart(null);
     // Always clear local state (the onAuthStateChange listener may
     // already have done this, but we guarantee it here as a fallback).

@@ -82,6 +82,7 @@ model User {
   sellerReviews SellerReview[]
   tickets SupportTicket[]
   pushDevices PushDevice[]
+  wishlist WishlistItem[]
   buyerOrders         Order[]      @relation("BuyerOrders")
   artisanOrders       Order[]      @relation("ArtisanOrders")
   b2bBuyerInquiries   B2BInquiry[] @relation("B2BBuyerInquiries")
@@ -122,7 +123,20 @@ model Profile {
 // SECTION 3: PRODUCT & CATALOG CORE
 // ==============================================================================
 
+model WishlistItem {
+  buyerId String @map("buyer_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  buyer User @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([buyerId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
 model Product {
+  savedBy WishlistItem[]
   id           String        @id @default(uuid()) @db.Uuid
   artisanId    String        @map("artisan_id") @db.Uuid
   category     String        @map("category")

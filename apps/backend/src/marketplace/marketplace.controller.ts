@@ -1,5 +1,5 @@
 import {
-  Controller,
+  Controller, BadRequestException,
   Get,
   Param,
   Query,
@@ -14,6 +14,11 @@ import {
   ApiParam,
 } from '@nestjs/swagger';
 import { MarketplaceService } from './marketplace.service';
+
+function positive(value: number, max: number) {
+  if (!Number.isInteger(value) || value < 1 || value > max) throw new BadRequestException('Invalid pagination');
+  return value;
+}
 
 @ApiTags('Marketplace')
 @Controller('marketplace')
@@ -47,7 +52,7 @@ export class MarketplaceController {
     @Query('limit') limit: number = 20,
   ) {
     return this.marketplaceService.withStats(
-      await this.marketplaceService.getFeed(Number(page) || 1, Number(limit) || 20),
+      await this.marketplaceService.getFeed(positive(Number(page), 100000), positive(Number(limit), 100)),
     );
   }
 
@@ -78,7 +83,7 @@ export class MarketplaceController {
     @Query('limit') limit: number = 20,
   ) {
     return this.marketplaceService.withStats(
-      await this.marketplaceService.semanticSearch(query, Number(limit) || 20),
+      await this.marketplaceService.semanticSearch(query, positive(Number(limit), 100)),
     );
   }
 

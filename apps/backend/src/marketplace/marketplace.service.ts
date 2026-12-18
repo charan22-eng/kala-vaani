@@ -44,11 +44,12 @@ export class MarketplaceService {
   /**
    * Returns a paginated list of published crafts for the marketplace feed.
    */
-  async getFeed(page: number = 1, limit: number = 20): Promise<FeedItem[]> {
+  async getFeed(page: number = 1, limit: number = 20, ids?: string[]): Promise<FeedItem[]> {
     const skip = (page - 1) * limit;
 
     const products = await this.prisma.product.findMany({
       where: {
+        id: ids ? { in: ids } : undefined,
         status: {
           in: [ProductStatus.PUBLISHED],
         },
@@ -66,7 +67,7 @@ export class MarketplaceService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take: limit,
     });
@@ -119,14 +120,10 @@ export class MarketplaceService {
     }
 
     const trimmedQuery = query.trim();
-    this.logger.log(`Performing hybrid semantic search for query: "${trimmedQuery}"`);
 
-    // 1. Generate query embedding vector
-    const queryVector = await this.embeddingService.generateEmbedding(trimmedQuery);
-    const vectorString = `[${queryVector.join(',')}]`;
-
-    // 2. Attempt raw SQL hybrid query with pgvector cosine distance
     try {
+      const queryVector = await this.embeddingService.generateEmbedding(trimmedQuery);
+      const vectorString = `[${queryVector.join(',')}]`;
       const rawResults: any[] = await this.prisma.$queryRawUnsafe(
         `
         SELECT
@@ -163,7 +160,12 @@ export class MarketplaceService {
             ELSE 0.0
           END as similarity_score
         FROM products p
-        JOIN product_translations pt ON pt.product_id = p.id AND pt.language_code = 'en'
+        JOIN LATERAL (
+          SELECT title, short_description FROM product_translations
+          WHERE product_id = p.id
+          ORDER BY (title ILIKE ('%' || $2 || '%')) DESC, language_code
+          LIMIT 1
+        ) pt ON TRUE
         LEFT JOIN product_metadata pm ON pm.product_id = p.id
         LEFT JOIN pricings pr ON pr.product_id = p.id
         JOIN users u ON u.id = p.artisan_id
@@ -175,6 +177,8 @@ export class MarketplaceService {
             OR pt.short_description ILIKE ('%' || $2 || '%')
             OR pm.craft_type ILIKE ('%' || $2 || '%')
             OR pm.material ILIKE ('%' || $2 || '%')
+            OR prof.full_name ILIKE ('%' || $2 || '%')
+            OR prof.region ILIKE ('%' || $2 || '%')
             OR p.category ILIKE ('%' || $2 || '%')
             OR (pm.embedding IS NOT NULL AND (1 - (pm.embedding <=> $1::vector)) > 0.2)
           )
@@ -207,8 +211,8 @@ export class MarketplaceService {
           baseStock: Number(row.base_stock),
         }));
       }
-    } catch (sqlErr: any) {
-      this.logger.warn(`pgvector raw query notice (falling back to Prisma search): ${sqlErr.message}`);
+    } catch {
+      this.logger.warn('Using keyword search because vector search is unavailable.');
     }
 
     // 3. Resilient fallback to Prisma keyword query
@@ -218,6 +222,10 @@ export class MarketplaceService {
           in: [ProductStatus.PUBLISHED],
         },
         OR: [
+          { artisan: { profile: { OR: [
+            { fullName: { contains: trimmedQuery, mode: 'insensitive' } },
+            { region: { contains: trimmedQuery, mode: 'insensitive' } },
+          ] } } },
           { category: { contains: trimmedQuery, mode: 'insensitive' } },
           {
             translations: {
@@ -246,6 +254,7 @@ export class MarketplaceService {
         media: { orderBy: { displayOrder: 'asc' } },
         artisan: { include: { profile: true } },
       },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
 

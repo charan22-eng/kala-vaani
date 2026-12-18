@@ -19,3 +19,23 @@ export async function publicFeed<T>(baseUrl: string): Promise<{ items: T[]; time
     clearTimeout(timer);
   }
 }
+
+export function mergePage<T extends { id: string }>(current: T[], next: T[]): T[] {
+  const products = new Map(current.map(item => [item.id, item]));
+  for (const item of next) products.set(item.id, item);
+  return [...products.values()];
+}
+
+export async function nextPage<T>(baseUrl: string, page: number): Promise<T[]> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(baseUrl + '/marketplace/feed?page=' + page + '&limit=20', { signal: controller.signal });
+    if (!response.ok) throw Error('Page unavailable');
+    const rows = await response.json();
+    if (!Array.isArray(rows)) throw Error('Invalid page');
+    return rows;
+  } finally {
+    clearTimeout(timer);
+  }
+}

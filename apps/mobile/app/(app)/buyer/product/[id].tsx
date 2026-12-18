@@ -1,3 +1,4 @@
+import { SaveCraft } from '../../../../src/components/SaveCraft';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -243,6 +244,11 @@ export default function BuyerProductDetailScreen() {
         title={product.title}
         onBack={() => router.back()}
         right={
+          <View className="flex-row" style={{ gap: 8 }}>
+          <SaveCraft item={{ id: product.id, title: product.title, category: product.category,
+            craftType: product.craftType, artisanName: product.artisan.name, artisanRegion: product.artisan.region,
+            price: product.pricing.recommendedPrice, currency: product.pricing.currency,
+            thumbnailUrl: product.media.thumbnail, baseStock: product.baseStock, rating: product.rating }} />
           <TouchableOpacity
             onPress={handleShare}
             accessibilityLabel="Share"
@@ -250,6 +256,7 @@ export default function BuyerProductDetailScreen() {
           >
             <Share2 color={COLORS.ink} size={22} />
           </TouchableOpacity>
+          </View>
         }
       />
 
