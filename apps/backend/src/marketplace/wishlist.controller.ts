@@ -39,9 +39,10 @@ export class WishlistController {
       where: { id: productId, status: 'PUBLISHED' }, select: { id: true },
     });
     if (!product) throw new NotFoundException('Product unavailable');
-    await this.db.user.upsert({
-      where: { id: buyerId }, update: {},
-      create: { id: buyerId, roles: [user.roles.includes('BUYER') ? 'BUYER' : 'B2B_BUYER'] },
+    // First saves can arrive together before the buyer has a local user row.
+    await this.db.user.createMany({
+      data: [{ id: buyerId, roles: [user.roles.includes('BUYER') ? 'BUYER' : 'B2B_BUYER'] }],
+      skipDuplicates: true,
     });
     await this.db.wishlistItem.createMany({ data: [{ buyerId, productId }], skipDuplicates: true });
     return { productId, saved: true };
