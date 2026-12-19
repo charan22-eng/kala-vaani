@@ -18,7 +18,7 @@ export function SimilarCrafts({ id }: { id: string }) {
         const uri = item.thumbnailUrl || item.marketingUrl;
         return <View key={item.id} className="w-44 overflow-hidden rounded-2xl border border-artisan-border">
           <TouchableOpacity accessibilityRole="button"
-            onPress={() => router.push(`/(app)/buyer/product/${item.id}` as any)}>
+            onPress={() => router.push(`/(app)/buyer/product/${item.id}?source=recommendation` as any)}>
             <View className="h-36 bg-artisan-light">
               {!!uri && <Image source={{ uri }} className="h-full w-full" resizeMode="cover" />}
             </View>

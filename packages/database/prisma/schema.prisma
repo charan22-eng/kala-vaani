@@ -124,6 +124,8 @@ model Profile {
 // ==============================================================================
 
 model WishlistItem {
+  alertPrice Decimal? @map("alert_price") @db.Decimal(10, 2)
+  watchRestock Boolean @default(false) @map("watch_restock")
   buyerId String @map("buyer_id") @db.Uuid
   productId String @map("product_id") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
@@ -237,6 +239,9 @@ model Media {
 // ==============================================================================
 
 model Pricing {
+  promoCode String? @map("promo_code")
+  promoPercent Int? @map("promo_percent")
+  promoEnd DateTime? @map("promo_end")
   id                 String   @id @default(uuid()) @db.Uuid
   productId          String   @unique @map("product_id") @db.Uuid
 
@@ -322,6 +327,9 @@ model Pricing {
 // ==============================================================================
 
 model Order {
+  source String @default("app") @map("source")
+  coupon String?
+  returnState String? @map("return_state")
   id              String      @id @default(uuid()) @db.Uuid
   buyerId         String      @map("buyer_id") @db.Uuid
   artisanId       String      @map("artisan_id") @db.Uuid
@@ -506,6 +514,16 @@ enum TicketState {
   OPEN
   ANSWERED
   RESOLVED
+}
+
+model TrafficDay {
+  day DateTime @db.Date
+  artisanId String @map("artisan_id") @db.Uuid
+  source String
+  views Int @default(0)
+  adds Int @default(0)
+  @@id([day, artisanId, source])
+  @@map("traffic_days")
 }
 
 model SupportTicket {

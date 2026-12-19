@@ -1,3 +1,4 @@
+import { unitPaise, indiaDay } from './commerce';
 import { dispatchDetails, recordEvent } from './shipping';
 import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { createHash, randomUUID } from 'crypto';
@@ -71,10 +72,11 @@ export class OrdersService {
       throw new BadRequestException('Provide one line per product.');
     }
     const products = await this.prisma.product.findMany({
-      where: { id: { in: ids }, status: 'PUBLISHED' },
+      where: { id: { in: ids }, status: 'PUBLISHED', artisan: { isActive: true } },
       include: { pricing: true },
     });
     const groups = new Map<string, Prisma.OrderItemCreateManyOrderInput[]>();
+    let discounted = false;
     let paise = 0;
     for (const item of items) {
       const p = products.find(p => p.id === item.productId);
@@ -89,12 +91,17 @@ export class OrdersService {
         throw new BadRequestException('Quantity exceeds stock or the per-order limit.');
       }
       const lines = groups.get(p.artisanId) ?? [];
-      lines.push({ productId: p.id, quantity: item.quantity, priceAtPurchase: price });
+      const amount = bulk ? Math.round(price * 100) : unitPaise(p.pricing!, dto.coupon);
+      if (amount < Math.round(price * 100)) discounted = true;
+      lines.push({ productId: p.id, quantity: item.quantity, priceAtPurchase: amount / 100 });
       groups.set(p.artisanId, lines);
-      paise += Math.round(price * 100) * item.quantity;
+      paise += amount * item.quantity;
     }
     if (!Number.isSafeInteger(paise) || paise > 9999999999) {
       throw new BadRequestException('Order total exceeds the supported amount.');
+    }
+    if (dto.coupon && (!discounted || dto.quotedPaise !== paise)) {
+      throw new BadRequestException('Offer unavailable or changed. Apply the code again.');
     }
     const online = dto.paymentMethod === 'ONLINE';
     if (online && !this.razorpay.isConfigured()) {
@@ -109,12 +116,19 @@ export class OrdersService {
       // Lock products in a fixed order. A failed conditional update rolls back the entire cart.
       for (const item of [...items].sort((a, b) => a.productId.localeCompare(b.productId))) {
         const p = products.find(p => p.id === item.productId)!;
+        if (dto.coupon && unitPaise(p.pricing!, dto.coupon) !==
+          Math.round(Number(groups.get(p.artisanId)!.find(line => line.productId === p.id)!.priceAtPurchase) * 100)) {
+          throw new BadRequestException('Offer expired.');
+        }
         const result = await tx.product.updateMany({
           where: {
             id: p.id, status: 'PUBLISHED', artisanId: p.artisanId,
             ...(!bulk && {
               availableStock: { gte: item.quantity }, baseStock: { gte: item.quantity },
-              pricing: { is: { aiRecommendedPrice: p.pricing!.aiRecommendedPrice, currency: 'INR' } },
+              pricing: { is: { aiRecommendedPrice: p.pricing!.aiRecommendedPrice, currency: 'INR',
+                ...(dto.coupon && { promoCode: p.pricing!.promoCode, promoPercent: p.pricing!.promoPercent,
+                  promoEnd: p.pricing!.promoEnd }),
+              } },
             }),
           },
           // Accepted wholesale quotes are made to order, independent of retail stock.
@@ -129,6 +143,8 @@ export class OrdersService {
           data: {
             id: created.length ? randomUUID() : checkoutId,
             buyerId, artisanId, checkoutId, reservedUntil, stockDebited: !bulk,
+            source: dto.source ?? 'app',
+            coupon: lines.some(l => Number(l.priceAtPurchase) < Number(products.find(p => p.id === l.productId)?.pricing?.aiRecommendedPrice)) ? dto.coupon : null,
             totalAmount: subtotal / 100, currency: 'INR',
             shippingAddress: dto.shippingAddress.trim(), buyerPhone: dto.buyerPhone.trim(),
             buyerNotes: dto.buyerNotes, razorpayOrderId: gateway?.id,
@@ -266,6 +282,60 @@ export class OrdersService {
     return this.startMovement(id, buyerId, 'REFUND');
   }
 
+  async requestReturn(buyerId: string, orderId: string, body: string) {
+    if (typeof body !== 'string' || body.trim().length < 3 || body.length > 2000) throw new BadRequestException('Describe the issue.');
+    return this.prisma.$transaction(async tx => {
+      const changed = await tx.order.updateMany({
+        where: { id: orderId, buyerId, status: 'DELIVERED', returnState: null },
+        data: { returnState: 'REQUESTED' },
+      });
+      if (!changed.count) throw new BadRequestException('Return unavailable or already requested.');
+      return tx.supportTicket.create({
+        data: { orderId, ownerId: buyerId, subject: 'Return · ' + orderId.slice(0,8), category: 'RETURN',
+          messages: { create: { authorId: buyerId, staff: false, body: body.trim(), revision: 0 } } },
+        select: { id: true },
+      });
+    });
+  }
+
+  async reviewReturn(id: string, actor: string, action: string, note: string) {
+    if (typeof note !== 'string' || !note.trim() || note.length > 1500 ||
+        !['APPROVED','DECLINED','RECEIVED','REFUND','COD_REPAID'].includes(action)) {
+      throw new BadRequestException('Provide a return decision and a note.');
+    }
+    const order = await this.prisma.order.findUniqueOrThrow({ where: { id } });
+    if (order.buyerId === actor || order.artisanId === actor) throw new ForbiddenException();
+    if (action === 'REFUND') {
+      if (order.returnState !== 'RECEIVED' || order.status !== 'DELIVERED') throw new BadRequestException('Inspect the return first.');
+      return this.startMovement(id, actor, 'REFUND', true);
+    }
+    const repaid = action === 'COD_REPAID';
+    const previous = repaid ? 'RECEIVED' : action === 'RECEIVED' ? 'APPROVED' : 'REQUESTED';
+    if (repaid && order.razorpayOrderId) throw new BadRequestException('Use the payment provider.');
+    return this.prisma.$transaction(async tx => {
+      const changed = await tx.order.updateMany({
+        where: { id, status: 'DELIVERED', returnState: previous, ...(repaid && { moneyAction: null, paymentIssue: null }) },
+        data: repaid ? { returnState: 'REFUNDED', moneyStatus: 'REFUNDED', moneyAction: 'REFUND', moneyActor: actor,
+          status: 'CANCELLED', stockDebited: false } : { returnState: action },
+      });
+      if (!changed.count) throw new BadRequestException('Return already changed. Refresh.');
+      const ticket = await tx.supportTicket.findFirstOrThrow({
+        where: { orderId: id, ownerId: order.buyerId, category: 'RETURN' },
+      });
+      await tx.supportTicket.update({
+        where: { id: ticket.id, revision: ticket.revision },
+        data: { revision: { increment: 1 }, status: repaid || action === 'DECLINED' ? 'RESOLVED' : 'ANSWERED',
+          messages: { create: { authorId: actor, staff: true, body: action + ' · ' + note.trim(), revision: ticket.revision + 1 } } },
+      });
+      if (repaid) {
+        const items = await tx.orderItem.findMany({ where: { orderId: id } });
+        await this.restoreStock(tx, { ...order, items });
+        await recordEvent(tx, order, 'REFUNDED');
+      }
+      return { action };
+    });
+  }
+
   async resolveReturn(id: string, adminId: string) {
     const order = await this.prisma.order.findUnique({ where: { id } });
     if (!order || order.shippingStage !== 'RETURNED' || order.status !== 'SHIPPED' || order.paymentIssue) {
@@ -280,7 +350,9 @@ export class OrdersService {
   async startMovement(id: string, actor: string, action: 'REFUND' | 'TRANSFER', inspected = false) {
     const order = await this.prisma.order.findUniqueOrThrow({ where: { id } });
     const refund = action === 'REFUND';
-    const returned = inspected && order.shippingStage === 'RETURNED' && order.status === 'SHIPPED';
+    const returned = inspected && ((order.shippingStage === 'RETURNED' && order.status === 'SHIPPED') ||
+      (order.status === 'DELIVERED' && order.returnState === 'RECEIVED'));
+    if (!refund && order.returnState && order.returnState !== 'DECLINED') throw new BadRequestException('Return under review.');
     if (!order.razorpayPaymentId || !order.razorpayOrderId || order.currency !== 'INR' ||
         (refund ? !returned && !['PENDING', 'CONFIRMED'].includes(order.status) : order.status !== 'DELIVERED')) {
       throw new BadRequestException('Order is not eligible.');
@@ -299,7 +371,7 @@ export class OrdersService {
     }
     const account = refund ? undefined : this.razorpay.linkedAccount(order.artisanId);
     const claim = await this.prisma.order.updateMany({
-      where: { id, status: order.status, paymentIssue: null, moneyAction: null, razorpayPaymentId: order.razorpayPaymentId },
+      where: { id, returnState: order.returnState, status: order.status, paymentIssue: null, moneyAction: null, razorpayPaymentId: order.razorpayPaymentId },
       data: { moneyAction: action, moneyStatus: 'SUBMITTED', moneyActor: actor, moneyAccount: account },
     });
     if (!claim.count) throw new BadRequestException('Order already changed.');
@@ -343,7 +415,7 @@ export class OrdersService {
         where: { id, moneyStatus: order.moneyStatus, moneyReference: order.moneyReference,
           NOT: { moneyStatus: { in: ['REFUNDED', 'SETTLED'] } } },
         data: { moneyStatus: status, moneyReference: reference,
-          ...(cancel && { status: 'CANCELLED', stockDebited: false }) },
+          ...(cancel && { status: 'CANCELLED', stockDebited: false, ...(order.returnState === 'RECEIVED' && { returnState: 'REFUNDED' }) }) },
       });
       const current = await tx.order.findUniqueOrThrow({ where: { id }, include: { items: true } });
       if (updated.count && cancel) {
@@ -469,18 +541,38 @@ export class OrdersService {
   // Only delivered sales contribute to revenue.
   async getArtisanAnalytics(artisanId: string) {
     const MONTHS = 12;
+    const since = indiaDay(Date.now() - 29 * 86400000);
+    const traffic = await this.prisma.trafficDay.groupBy({
+      by: ['source'], where: { artisanId, day: { gte: since } }, _sum: { views: true, adds: true },
+    });
     const sales = await this.prisma.order.findMany({
       where: {
         artisanId,
         status: { not: OrderStatus.CANCELLED },
         OR: [{ razorpayOrderId: null }, { razorpayPaymentId: { not: null } }],
       },
-      select: { buyerId: true, status: true, totalAmount: true, createdAt: true },
+      select: { buyerId: true, status: true, totalAmount: true, createdAt: true, source: true },
     });
 
     const products = await this.prisma.product.findMany({
       where: { artisanId, status: { not: 'ARCHIVED' } },
-      select: { pricing: { select: { aiRecommendedPrice: true } } },
+      select: { id: true, availableStock: true, status: true, translations: { select: { title: true }, take: 1 },
+        _count: { select: { savedBy: true } }, pricing: { select: { aiRecommendedPrice: true } } },
+    });
+    const delivered = await this.prisma.orderItem.groupBy({
+      by: ['productId'],
+      where: { order: { artisanId, status: 'DELIVERED', createdAt: { gte: new Date(Date.now() - 30 * 86400000) },
+        OR: [{ razorpayOrderId: null }, { razorpayPaymentId: { not: null } }] } },
+      _sum: { quantity: true },
+    });
+    const units = new Map(delivered.map(line => [line.productId, line._sum.quantity ?? 0]));
+    const insights = products.filter(p => p.status === 'PUBLISHED').map(p => {
+      const sold = units.get(p.id) ?? 0;
+      const stock = p.availableStock;
+      return {
+        id: p.id, title: p.translations[0]?.title ?? 'Craft', sold, stock, saves: p._count.savedBy,
+        restock: Math.max(0, Math.ceil(sold * 14 / 30) - stock),
+      };
     });
     const prices = products
       .map((p) => Number(p.pricing?.aiRecommendedPrice ?? 0))
@@ -509,6 +601,16 @@ export class OrdersService {
     }
 
     return {
+      conversion: ['web', 'share', 'app', 'repeat', 'recommendation'].map(source => {
+        const counters = traffic.find(day => day.source === source)?._sum;
+        const orders = sales.filter(o => o.source === source && indiaDay(o.createdAt.getTime()) >= since);
+        return { source, views: counters?.views ?? 0, adds: counters?.adds ?? 0,
+          orders: orders.length, delivered: orders.filter(o => o.status === 'DELIVERED').length };
+      }),
+      bestsellers: insights.filter(row => row.sold).sort((a, b) => b.sold - a.sold).slice(0, 5),
+      mostSaved: insights.filter(row => row.saves).sort((a, b) => b.saves - a.saves).slice(0, 5),
+      replenish: insights.filter(row => row.stock === 0 || row.restock > 0)
+        .sort((a, b) => b.restock - a.restock || b.saves - a.saves),
       buyerCount: new Set(sales.map((o) => o.buyerId)).size,
       currentOrders: sales.filter((o) => openStatuses.includes(o.status)).length,
       totalOrders: sales.length,
@@ -649,6 +751,7 @@ export class OrdersService {
     return {
       id: order.id,
       buyerId: order.buyerId,
+      returnState: order.returnState,
       artisanId: order.artisanId,
       totalAmount: Number(order.totalAmount),
       currency: order.currency,

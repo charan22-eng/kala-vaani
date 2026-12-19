@@ -1,3 +1,4 @@
+import { SellerInsights, type Insights } from '../../src/components/SellerInsights';
 import React, { useCallback, useState } from 'react';
 import { View, ScrollView, RefreshControl } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -8,7 +9,7 @@ import { Text, ScreenHeader, StatTile, EmptyState, Loading, COLORS } from '../..
 import { useT } from '../../src/i18n';
 import { SalesLineChart, compactRupees, type MonthPoint } from '../../src/components/SalesLineChart';
 
-interface Analytics {
+interface Analytics extends Insights {
   buyerCount: number;
   currentOrders: number;
   totalOrders: number;
@@ -113,6 +114,8 @@ export default function AnalyticsScreen() {
               onPress={() => router.navigate('/(app)/catalog')}
             />
           </View>
+
+          <SellerInsights data={data} />
 
           {/* Monthly sales chart */}
           <View className="mb-5 rounded-2xl border border-artisan-border bg-white p-4">

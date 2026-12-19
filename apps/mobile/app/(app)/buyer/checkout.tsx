@@ -67,7 +67,7 @@ interface ProductDetail {
 
 
 export default function BuyerCheckoutScreen() {
-  const { productId, inquiryId, cart } = useLocalSearchParams<{ cart?: string; productId?: string; inquiryId?: string }>();
+  const { productId, inquiryId, cart, source } = useLocalSearchParams<{ source?: string; cart?: string; productId?: string; inquiryId?: string }>();
   const router = useRouter();
   const { t, language } = useT();
   const insets = useSafeAreaInsets();
@@ -199,7 +199,22 @@ export default function BuyerCheckoutScreen() {
     : product ? [{ productId: product.id, quantity, expectedPrice: unitPrice }] : [];
   const valid = lines.length > 0 && lines.every((line, i) => line.expectedPrice > 0 &&
     (bulk || line.quantity <= ((fromCart ? details[i] : product)?.baseStock ?? 0)));
-  const totalAmount = lines.reduce((sum, l) => sum + Math.round(l.expectedPrice * 100) * l.quantity, 0) / 100;
+  const [code,setCode] = useState('');
+  const [offer,setOffer] = useState<{code:string; key:string; quotedPaise:number; savings:number}>();
+  const key = JSON.stringify(lines);
+  const active = offer?.key === key && offer.code === code ? offer : undefined;
+  const apply = async () => {
+    try {
+      const response = await fetch(getApiBaseUrl() + '/shop/quote', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({coupon: code, items:lines}),
+      });
+      const json = await response.json();
+      if (!response.ok) throw Error(String(json.message));
+      setOffer({code,key,...json});
+    } catch(e:any) { setOffer(undefined); Alert.alert(t('common.somethingWrong'),e.message); }
+  };
+  const totalAmount = active ? active.quotedPaise / 100 : lines.reduce((sum, l) => sum + Math.round(l.expectedPrice * 100) * l.quantity, 0) / 100;
 
   const confirm = (data: any) => {
     if (fromCart && useCartStore.getState().owner === session?.user.id) {
@@ -209,6 +224,7 @@ export default function BuyerCheckoutScreen() {
   };
 
   const handlePlaceOrder = async () => {
+    if (code && !active && !pendingOnline) { Alert.alert(t('ops.redeem'),t('ops.code')); return; }
     if (!valid || placing.current) return;
 
     if (!shippingAddress.trim()) {
@@ -249,6 +265,8 @@ export default function BuyerCheckoutScreen() {
         body: JSON.stringify({
           requestId,
           items: lines,
+          source: fromCart ? (cartLines.every(l => l.source === cartLines[0]?.source) ? cartLines[0]?.source : 'app') : source === 'recommendation' ? source : 'app',
+          coupon: active?.code, quotedPaise: active?.quotedPaise,
           shippingAddress: shippingAddress.trim(),
           buyerPhone: buyerPhone.trim(),
           buyerNotes: buyerNotes.trim() || undefined,
@@ -525,6 +543,12 @@ export default function BuyerCheckoutScreen() {
               keyboardType="phone-pad"
             />
           </Field>
+          {!bulk && <Field label={t('ops.code')}>
+            <Input value={code} autoCapitalize="characters" maxLength={24} editable={!pendingOnline && !submitting}
+              onChangeText={v => {setCode(v.trim().toUpperCase());setOffer(undefined);}} />
+            {active ? <Text>{t('ops.savedOffer')} · ₹{active.savings}</Text>
+              : <Button label={t('ops.redeem')} disabled={!code || submitting || !!pendingOnline} variant="ghost" onPress={apply} />}
+          </Field>}
           <Field label={t('buyer.noteOptional')} className="mb-0">
             <IconInput
               icon={MapPin}

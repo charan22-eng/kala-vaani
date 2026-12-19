@@ -1,3 +1,4 @@
+import { Campaign } from '../../src/components/Commerce';
 import { useDraftStore } from '../../src/store/useDraftStore';
 import React, { useState, useCallback, useEffect } from 'react';
 import {
@@ -6,7 +7,7 @@ import {
   TouchableOpacity,
   Image,
   RefreshControl,
-  Alert, TextInput,
+  Alert, TextInput, Share,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -26,6 +27,7 @@ import { Text, Button, EmptyState, Loading, StatusChip, COLORS } from '../../src
 import { useT } from '../../src/i18n';
 
 interface CraftItem {
+  offer?: { code: string; percent: number; ends: string } | null;
   id: string;
   title: string;
   category: string;
@@ -43,6 +45,30 @@ export default function CatalogScreen() {
   const { t, language } = useT();
   const insets = useSafeAreaInsets();
   const { role, session, isLoading } = useAuthStore();
+  const [prices, setPrices] = useState<Record<string, string>>({});
+  const share = async (path: string, name: string) => {
+    try {
+      await Share.share({ message: name + '\n' + getApiBaseUrl() + '/showcase/' + path });
+    } catch { Alert.alert(t('common.somethingWrong')); }
+  };
+  const savePrice = async (craft: CraftItem) => {
+    const price = prices[craft.id]?.trim();
+    if (!price || !/^\d{1,8}(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0) {
+      Alert.alert(t('growth.badPrice'));
+      return;
+    }
+    try {
+      const response = await fetch(getApiBaseUrl() + '/catalog/' + craft.id + '/price', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session?.access_token },
+        body: JSON.stringify({ previous: craft.price, price }),
+      });
+      if (!response.ok) throw Error((await response.json()).message);
+      setPrices(old => { const next = { ...old }; delete next[craft.id]; return next; });
+      await fetchCrafts(true);
+    } catch (err: any) {
+      Alert.alert(t('common.somethingWrong'), err.message);
+    }
+  };
   const [stock, setStock] = useState<Record<string, string>>({});
   const saveStock = async (craft: CraftItem) => {
     const value = stock[craft.id];
@@ -250,6 +276,9 @@ export default function CatalogScreen() {
           </TouchableOpacity>
         </View>
 
+        {session && crafts.some(item => item.status === 'PUBLISHED') &&
+          <Button variant="secondary" label={t('growth.shareShop')} className="mt-3"
+            onPress={() => share('shop/' + session.user.id, 'Kala Vaani')} />}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -372,6 +401,21 @@ export default function CatalogScreen() {
                       <Text className="font-bold text-artisan-primary">{t('common.save')}</Text>
                     </TouchableOpacity>
                   </View>
+                  {craft.status === 'PUBLISHED' && <>
+                    <Campaign id={craft.id} offer={craft.offer} refresh={() => fetchCrafts(true)} />
+                    {!!craft.price && <View className="mt-3 flex-row items-center" style={{ gap: 10 }}>
+                      <Text>{t('growth.price')}</Text>
+                      <TextInput keyboardType="decimal-pad" accessibilityLabel={t('growth.price')}
+                        className="flex-1 rounded-lg border border-artisan-border p-2"
+                        value={prices[craft.id] ?? String(craft.price)}
+                        onChangeText={value => setPrices(old => ({ ...old, [craft.id]: value }))} />
+                      <TouchableOpacity disabled={prices[craft.id] == null} onPress={() => savePrice(craft)}>
+                        <Text className="font-bold text-artisan-primary">{t('common.save')}</Text>
+                      </TouchableOpacity>
+                    </View>}
+                    <Button className="mt-3" variant="secondary" label={t('growth.share')}
+                      onPress={() => share('craft/' + craft.id, craft.title)} />
+                  </>}
                   <View className="mt-3 flex-row border-t border-artisan-border pt-3" style={{ gap: 8 }}>
                     <ActionButton
                       icon={Eye}

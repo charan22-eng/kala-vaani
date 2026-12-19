@@ -41,7 +41,7 @@ jobs:
         run: |
           node scripts/check-test-db.cjs
           npm run push -w @artisan/database -- --skip-generate
-      - run: npm run test:phase8
+      - run: npm test
       - name: Export Android and iOS bundles
         run: npm run export:mobile
         env:

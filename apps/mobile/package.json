@@ -8,6 +8,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
+    "eas-build-pre-install": "node ../../scripts/release-check.cjs mobile",
     "export:release": "expo export --platform android --platform ios --output-dir dist --max-workers 2",
     "lint": "tsc --noEmit"
   },

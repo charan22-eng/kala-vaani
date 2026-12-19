@@ -1,3 +1,4 @@
+import { offer } from '../orders/commerce';
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { EmbeddingService } from '../search/embedding.service';
@@ -50,6 +51,7 @@ export class MarketplaceService {
     const products = await this.prisma.product.findMany({
       where: {
         id: ids ? { in: ids } : undefined,
+        artisan: { isActive: true },
         status: {
           in: [ProductStatus.PUBLISHED],
         },
@@ -96,6 +98,7 @@ export class MarketplaceService {
         materials: p.metadata?.material,
         artisanName: p.artisan.profile?.fullName || 'Heritage Artisan',
         artisanRegion: p.artisan.profile?.region,
+        offer: offer(p.pricing),
         price: p.pricing?.aiRecommendedPrice
           ? Number(p.pricing.aiRecommendedPrice)
           : null,
@@ -171,7 +174,7 @@ export class MarketplaceService {
         JOIN users u ON u.id = p.artisan_id
         LEFT JOIN profiles prof ON prof.user_id = u.id
         WHERE
-          p.status = 'PUBLISHED'
+          p.status = 'PUBLISHED' AND u.is_active = true
           AND (
             pt.title ILIKE ('%' || $2 || '%')
             OR pt.short_description ILIKE ('%' || $2 || '%')
@@ -218,6 +221,7 @@ export class MarketplaceService {
     // 3. Resilient fallback to Prisma keyword query
     const fallbackProducts = await this.prisma.product.findMany({
       where: {
+        artisan: { isActive: true },
         status: {
           in: [ProductStatus.PUBLISHED],
         },
@@ -277,6 +281,7 @@ export class MarketplaceService {
         materials: p.metadata?.material,
         artisanName: p.artisan.profile?.fullName || 'Traditional Artisan',
         artisanRegion: p.artisan.profile?.region,
+        offer: offer(p.pricing),
         price: p.pricing?.aiRecommendedPrice
           ? Number(p.pricing.aiRecommendedPrice)
           : null,
@@ -295,7 +300,7 @@ export class MarketplaceService {
    */
   async getProductDetail(id: string) {
     const product = await this.prisma.product.findUnique({
-      where: { id, status: 'PUBLISHED' },
+      where: { id, status: 'PUBLISHED', artisan: { isActive: true } },
       include: {
         translations: true,
         metadata: true,
@@ -351,6 +356,7 @@ export class MarketplaceService {
       colorPalette: product.metadata?.colorPalette || [],
       dimensions: product.metadata?.dimensions,
       weight: product.metadata?.weight,
+      offer: offer(product.pricing),
       status: product.status,
       baseStock: Math.min(product.baseStock, product.availableStock),
       buyerCount,

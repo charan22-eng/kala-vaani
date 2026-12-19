@@ -1,3 +1,4 @@
+import { ShowcaseController } from './showcase.controller';
 import { RecommendationsController } from './recommendations.controller';
 import { WishlistController } from './wishlist.controller';
 import { AuthModule } from '../auth/auth.module';
@@ -8,7 +9,7 @@ import { SearchModule } from '../search/search.module';
 
 @Module({
   imports: [SearchModule, AuthModule],
-  controllers: [MarketplaceController, WishlistController, RecommendationsController],
+  controllers: [ShowcaseController, MarketplaceController, WishlistController, RecommendationsController],
   providers: [MarketplaceService],
   exports: [MarketplaceService],
 })

@@ -11,6 +11,7 @@ type Review = {
   sampleImage?: string; statement: string; reason?: string; submittedAt: string;
 };
 type Ticket = {
+  returnState?: string; prepaid?: boolean; moneyStatus?: string;
   id: string; orderId?: string; subject: string; category: string; status: string; updatedAt: string;
   revision: number; mine: boolean; messages: { body: string; staff: boolean; createdAt: string; revision: number }[];
 };
@@ -41,7 +42,7 @@ function Card({ children }: React.PropsWithChildren) {
 export default function Operations() {
   const session = useAuthStore(state => state.session);
   const router = useRouter();
-  const { mode, orderId } = useLocalSearchParams<{ mode?: string; orderId?: string }>();
+  const { mode, orderId, requestReturn } = useLocalSearchParams<{ requestReturn?: string; mode?: string; orderId?: string }>();
   const admin = mode === 'admin';
   const allowed = !!session && (!admin || session.user.app_metadata.roles?.includes('ADMIN'));
   const { t, language } = useT();
@@ -51,7 +52,7 @@ export default function Operations() {
   const [thread, setThread] = useState<Ticket>();
   const [id, setId] = useState('');
   const [create, setCreate] = useState(!!orderId);
-  const [category, setCategory] = useState(orderId ? 'ORDER' : 'OTHER');
+  const [category, setCategory] = useState(requestReturn ? 'RETURN' : orderId ? 'ORDER' : 'OTHER');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [filter, setFilter] = useState('all');
@@ -161,14 +162,22 @@ export default function Operations() {
     if (create) return <Card>
       {title(l('new'))}
       {!!orderId && <Text>{l('ORDER')} #{orderId.slice(0, 8)}</Text>}
-      {chips(['ORDER', 'PAYMENT', 'DELIVERY', 'ACCOUNT', 'OTHER'], category, setCategory)}
-      <Field label={l('subject')}><Input value={subject} maxLength={100} onChangeText={setSubject} /></Field>{input}
-      <Button label={l('send')} loading={busy} disabled={subject.trim().length < 3 || body.trim().length < 3}
-        onPress={() => save('/support', { orderId, category, subject, body })} />
+      {requestReturn ? title(l('RETURN')) : chips(['ORDER', 'PAYMENT', 'DELIVERY', 'DISPUTE', 'ACCOUNT', 'OTHER'], category, setCategory)}
+      {!requestReturn && <Field label={l('subject')}><Input value={subject} maxLength={100} onChangeText={setSubject} /></Field>}{input}
+      <Button label={l('send')} loading={busy} disabled={(!requestReturn && subject.trim().length < 3) || body.trim().length < 3}
+        onPress={() => requestReturn ? save('/orders/' + orderId + '/return', { body }) : save('/support', { orderId, category, subject, body })} />
     </Card>;
     if (id && thread?.id === id) return <>
       <Card>{title(thread.subject)}<Text>{l(thread.status)} · {l(thread.category)}</Text>
         {!!thread.orderId && <Text selectable>{l('ORDER')} · {thread.orderId}</Text>}</Card>
+      {thread.returnState && <Card>
+        <Text>{l(thread.returnState)} {thread.moneyStatus}</Text>
+        {admin && !thread.mine && (thread.returnState === 'REQUESTED' ? ['APPROVED','DECLINED']
+          : thread.returnState === 'APPROVED' ? ['RECEIVED']
+          : thread.returnState === 'RECEIVED' && !thread.moneyStatus ? [thread.prepaid ? 'REFUND' : 'COD_REPAID'] : [])
+          .map(action => <Button key={action} disabled={busy || !body.trim()} label={l(action)}
+            onPress={() => confirm(l(action), body, () => save('/orders/' + thread.orderId + '/return/decision', { action, note: body }))} />)}
+      </Card>}
       {thread.messages.map(msg => <View key={msg.revision} className="rounded-xl p-4"
         style={{ backgroundColor: msg.staff ? '#F7E7DC' : 'white' }}>
         <Text className="font-bold text-artisan-primary">{l(msg.staff ? 'staff' : thread.mine ? 'you' : 'customer')}</Text>

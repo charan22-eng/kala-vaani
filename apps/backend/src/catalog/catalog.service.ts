@@ -1,3 +1,4 @@
+import { offer } from '../orders/commerce';
 import { createHash } from 'node:crypto';
 import {
   Injectable,
@@ -153,6 +154,7 @@ export class CatalogService {
         category: p.category,
         craftType: p.metadata?.craftType || null,
         shortDescription: translation?.shortDescription || null,
+        offer: offer(p.pricing),
         price: p.pricing?.aiRecommendedPrice
           ? Number(p.pricing.aiRecommendedPrice)
           : null,
@@ -172,6 +174,21 @@ export class CatalogService {
     if (!Number.isInteger(n) || n < 0 || n > 2147483647) {
       throw new BadRequestException('Enter a whole number of units.');
     }
+  }
+
+  async setPrice(id: string, artisanId: string, previous: number, price: string) {
+    if (!Number.isFinite(previous) || previous <= 0 || typeof price !== 'string' ||
+        !/^\d{1,8}(?:\.\d{1,2})?$/.test(price)) {
+      throw new BadRequestException('Enter an INR unit price.');
+    }
+    const data = this.pricingService.calculateFromAiRange(price);
+    const updated = await this.prisma.pricing.updateMany({
+      where: { productId: id, product: { artisanId, status: 'PUBLISHED' },
+        currency: 'INR', aiRecommendedPrice: previous },
+      data,
+    });
+    if (!updated.count) throw new BadRequestException('Price changed or listing unavailable. Refresh and try again.');
+    return { id, price: data.aiRecommendedPrice };
   }
 
   async setStock(id: string, artisanId: string, previous: number, availableStock: number) {

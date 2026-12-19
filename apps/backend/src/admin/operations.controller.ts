@@ -22,7 +22,7 @@ class Decision {
   @IsOptional() @trim @IsString() @Length(3, 500) reason?: string;
 }
 class NewTicket {
-  @IsIn(['ORDER', 'PAYMENT', 'DELIVERY', 'ACCOUNT', 'OTHER']) category!: string;
+  @IsIn(['ORDER', 'PAYMENT', 'DELIVERY', 'ACCOUNT', 'OTHER', 'DISPUTE']) category!: string;
   @IsOptional() @IsUUID() orderId?: string;
   @trim @IsString() @Length(3, 100) subject!: string;
   @trim @IsString() @Length(3, 2000) body!: string;
@@ -166,6 +166,12 @@ export class OperationsController {
     });
     if (!ticket) throw new NotFoundException();
     const { ownerId, ...data } = ticket;
+    if (ticket.category === 'RETURN' && ticket.orderId) {
+      const order = await this.db.order.findUnique({ where: { id: ticket.orderId },
+        select: { returnState: true, razorpayOrderId: true, moneyStatus: true } });
+      return { ...data, mine: ownerId === user.id, returnState: order?.returnState,
+        prepaid: !!order?.razorpayOrderId, moneyStatus: order?.moneyStatus };
+    }
     return { ...data, mine: ownerId === user.id };
   }
 

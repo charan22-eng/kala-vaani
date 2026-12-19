@@ -1,4 +1,4 @@
-import { Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Put, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, ParseUUIDPipe, Put, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -22,14 +22,49 @@ export class WishlistController {
     const buyerId = this.buyer(user);
     const saved = await this.db.wishlistItem.findMany({
       where: { buyerId, product: { status: 'PUBLISHED' } },
-      select: { productId: true },
+      select: { productId: true, alertPrice: true, watchRestock: true },
       orderBy: [{ createdAt: 'desc' }, { productId: 'desc' }],
     });
     if (!saved.length) return [];
     const ids = saved.map(row => row.productId);
     const products = await this.market.getFeed(1, ids.length, ids);
     const byId = new Map(products.map(item => [item.id, item]));
-    return this.market.withStats(ids.flatMap(id => byId.get(id) ?? []));
+    return this.market.withStats(saved.flatMap(watch => {
+      const item = byId.get(watch.productId);
+      if (!item) return [];
+      const baseline = watch.alertPrice == null ? null : Number(watch.alertPrice);
+      return [{
+        ...item, baseline, watchRestock: watch.watchRestock,
+        priceDropped: baseline !== null && !!item.price && item.price < baseline,
+        restocked: watch.watchRestock && !!item.baseStock && !!item.price,
+      }];
+    }));
+  }
+
+  @Put(':id/alerts')
+  async watch(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) productId: string) {
+    const buyerId = this.buyer(user);
+    const product = await this.db.product.findFirst({
+      where: { id: productId, status: 'PUBLISHED' },
+      select: { availableStock: true, baseStock: true, pricing: { select: { aiRecommendedPrice: true } } },
+    });
+    if (!product) throw new NotFoundException('Product unavailable');
+    const alertPrice = product.pricing?.aiRecommendedPrice;
+    if (!alertPrice || !alertPrice.isPositive() || alertPrice.isZero()) throw new BadRequestException('Price unavailable');
+    const watchRestock = Math.min(product.availableStock, product.baseStock) <= 0;
+    const result = await this.db.wishlistItem.updateMany({
+      where: { buyerId, productId }, data: { alertPrice, watchRestock },
+    });
+    if (!result.count) throw new NotFoundException('Save this craft first');
+    return { enabled: true };
+  }
+
+  @Delete(':id/alerts')
+  async unwatch(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) productId: string) {
+    await this.db.wishlistItem.updateMany({
+      where: { buyerId: this.buyer(user), productId }, data: { alertPrice: null, watchRestock: false },
+    });
+    return { enabled: false };
   }
 
   @Put(':id')

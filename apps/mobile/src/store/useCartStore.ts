@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
 export interface CartItem {
+  source?: 'recommendation' | 'repeat' | 'app';
   id: string; // productId
   title: string;
   price: number;

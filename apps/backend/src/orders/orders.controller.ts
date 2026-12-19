@@ -71,6 +71,18 @@ export class OrdersController {
     return this.ordersService.financeQueue(after);
   }
 
+  @Post(':id/return')
+  requestReturn(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser, @Body('body') body: string) {
+    return this.ordersService.requestReturn(user.id, id, body);
+  }
+
+  @Post(':id/return/decision')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN)
+  decision(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser, @Body() data: { action: string; note: string }) {
+    return this.ordersService.reviewReturn(id, user.id, data.action, data.note);
+  }
+
   @Post(':id/resolve-return')
   @HttpCode(200)
   @UseGuards(RolesGuard)

@@ -87,7 +87,7 @@ export class RecommendationsController {
 
   private async suggest(signals: Signal[], exclude: Prisma.ProductWhereInput, related = false) {
     const eligible: Prisma.ProductWhereInput = {
-      ...exclude, status: 'PUBLISHED', availableStock: { gt: 0 }, baseStock: { gt: 0 },
+      ...exclude, artisan: { isActive: true }, status: 'PUBLISHED', availableStock: { gt: 0 }, baseStock: { gt: 0 },
       pricing: { aiRecommendedPrice: { gt: 0 } },
     };
     const seeds = signals.map(s => s.product);

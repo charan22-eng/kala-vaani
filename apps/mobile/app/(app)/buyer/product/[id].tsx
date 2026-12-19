@@ -1,3 +1,4 @@
+import { countTraffic } from '../../../../src/lib/traffic';
 import { SimilarCrafts } from '../../../../src/components/SimilarCrafts';
 import { SaveCraft } from '../../../../src/components/SaveCraft';
 import React, { useEffect, useState } from 'react';
@@ -85,7 +86,7 @@ interface ProductDetail {
 }
 
 export default function BuyerProductDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, source } = useLocalSearchParams<{ id: string; source?: string }>();
   const router = useRouter();
   const { t, language } = useT();
   const insets = useSafeAreaInsets();
@@ -123,6 +124,7 @@ export default function BuyerProductDetailScreen() {
         clearTimeout(timeoutId);
         if (res.ok) {
           const data: ProductDetail = await res.json();
+          countTraffic(id, 'views', source === 'recommendation');
           setProduct(data);
         } else {
           Alert.alert(t('common.couldNotLoad'), t('common.checkInternet'));
@@ -148,7 +150,7 @@ export default function BuyerProductDetailScreen() {
     if (!product) return;
     try {
       await Share.share({
-        message: `Look at this authentic handmade craft: ${product.title} by ${product.artisan?.name || 'Traditional Artisan'}! Supporting Indian traditional artisans.`,
+        message: product.title + '\n' + getApiBaseUrl() + '/showcase/craft/' + product.id,
       });
     } catch (err) {
       console.warn('Share error:', err);
@@ -157,7 +159,8 @@ export default function BuyerProductDetailScreen() {
 
   const handleContactWhatsApp = () => {
     if (!product) return;
-    const phone = product.artisan?.phone || '+919876543210';
+    const phone = product.artisan?.phone;
+    if (!phone) return;
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const message = `Namaste! I saw your handcrafted "${product.title}" on the Kala Vaani platform. I would like to inquire about ordering.`;
     const url = `whatsapp://send?phone=${cleanPhone}&text=${encodeURIComponent(message)}`;
@@ -178,7 +181,8 @@ export default function BuyerProductDetailScreen() {
 
   const handleCallArtisan = () => {
     if (!product) return;
-    const phone = product.artisan?.phone || '+919876543210';
+    const phone = product.artisan?.phone;
+    if (!phone) return;
     Linking.openURL(`tel:${phone.replace(/[^0-9+]/g, '')}`);
   };
 
@@ -420,7 +424,12 @@ export default function BuyerProductDetailScreen() {
             <Text className="mt-3 text-base text-artisan-muted">{product.artisan.bio}</Text>
           ) : null}
 
-          <View className="mt-4 flex-row" style={{ gap: 10 }}>
+          <TouchableOpacity className="mt-3 rounded-xl bg-artisan-light p-3"
+            onPress={() => Linking.openURL(getApiBaseUrl() + '/showcase/shop/' + product.artisan.id)
+              .catch(() => Alert.alert(t('common.somethingWrong')))}>
+            <Text className="text-center font-semibold text-artisan-primary">{t('growth.visit')}</Text>
+          </TouchableOpacity>
+          {!!product.artisan?.phone && <View className="mt-4 flex-row" style={{ gap: 10 }}>
             <TouchableOpacity
               onPress={handleContactWhatsApp}
               className="h-12 flex-1 flex-row items-center justify-center rounded-xl border-2 border-green-600 bg-green-50"
@@ -435,7 +444,7 @@ export default function BuyerProductDetailScreen() {
               <Phone color={COLORS.ink} size={20} />
               <Text className="ml-2 text-base font-bold text-artisan-slate">{t('orders.call')}</Text>
             </TouchableOpacity>
-          </View>
+          </View>}
         </View>
 
         <SimilarCrafts id={product.id} />
@@ -458,7 +467,7 @@ export default function BuyerProductDetailScreen() {
             disabled={!product.baseStock || !product.pricing.recommendedPrice}
             label={product.baseStock && product.pricing.recommendedPrice ? t('buyer.buyPrice', { p: product.pricing.recommendedPrice }) : t('buyer.unavailable')}
             icon={ShoppingBag}
-            onPress={() => router.push(`/(app)/buyer/checkout?productId=${product.id}` as any)}
+            onPress={() => router.push(`/(app)/buyer/checkout?productId=${product.id}&source=${source === 'recommendation' ? 'recommendation' : 'app'}` as any)}
           />
         </View>
         <Button

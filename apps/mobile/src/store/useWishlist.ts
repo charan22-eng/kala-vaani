@@ -17,6 +17,11 @@ export interface Craft {
   baseStock?: number;
   buyerCount?: number;
   rating?: ProductRating;
+  offer?: { code: string; percent: number } | null;
+  baseline?: number | null;
+  watchRestock?: boolean;
+  priceDropped?: boolean;
+  restocked?: boolean;
 }
 
 interface State {
@@ -77,4 +82,17 @@ export async function toggleSaved(owner: string, token: string, item: Craft) {
   } finally {
     if (version === generation) useWishlist.setState({ busy: false });
   }
+}
+
+export async function updateAlerts(owner: string, token: string, id: string, enabled: boolean) {
+  const state = useWishlist.getState();
+  if (state.owner !== owner || !state.ready || state.busy) return;
+  const version = ++generation;
+  useWishlist.setState({ busy: true });
+  try {
+    await request(token, '/' + encodeURIComponent(id) + '/alerts', enabled ? 'PUT' : 'DELETE');
+  } finally {
+    if (version === generation) useWishlist.setState({ busy: false });
+  }
+  if (version === generation) await loadWishlist(owner, token);
 }

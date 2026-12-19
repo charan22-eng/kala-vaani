@@ -1,3 +1,4 @@
+import { countTraffic } from '../../../src/lib/traffic';
 import { SaveCraft } from '../../../src/components/SaveCraft';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -181,6 +182,7 @@ export default function BuyerSearchScreen() {
             <TouchableOpacity
               key="add"
               onPress={() => {
+                countTraffic(item.id, 'adds');
                 addToCart(
                   {
                     id: item.id,

@@ -1,5 +1,7 @@
 # 🎨 Kala Vaani (कलावाणी)
 
+[Production rollout and commerce guide](RELEASE.md) · [Seller insights and buyer alerts](PHASE9.md)
+
 > **Empowering Marginalized Artisans Through Multimodal Generative AI***
 
 [![Expo](https://img.shields.io/badge/Expo-React%20Native-000020?logo=expo)](https://expo.dev/)

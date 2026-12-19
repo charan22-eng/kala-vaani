@@ -1,3 +1,5 @@
+import { countTraffic } from '../../../src/lib/traffic';
+import { WishlistAlerts } from '../../../src/components/WishlistAlerts';
 import { useRecommendations } from '../../../src/lib/useRecommendations';
 import { SaveCraft } from '../../../src/components/SaveCraft';
 import { useWishlist, loadWishlist, type Craft as FeedItem } from '../../../src/store/useWishlist';
@@ -8,7 +10,7 @@ import {
   TouchableOpacity,
   FlatList,
   Image,
-  RefreshControl,
+  RefreshControl, AppState,
   ScrollView,
   Modal,
   Alert,
@@ -59,6 +61,14 @@ export default function BuyerFeedScreen() {
   const forYou = mode === 'you';
   const picks = useRecommendations(forYou ? session?.user.id ?? '' : '', session?.access_token);
   const wishlist = useWishlist();
+  const changes = wishlist.items.filter(row => row.priceDropped || row.restocked).length;
+  useEffect(() => {
+    if (!session || (role !== 'BUYER' && role !== 'B2B_BUYER')) return;
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') void loadWishlist(session.user.id, session.access_token);
+    });
+    return () => listener.remove();
+  }, [session, role]);
   const items = savedOnly ? wishlist.items : forYou ? picks.items : feed;
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -120,6 +130,7 @@ export default function BuyerFeedScreen() {
       void loadWishlist(session.user.id, session.access_token);
       return;
     }
+    if (session) void loadWishlist(session.user.id, session.access_token);
     setRefreshing(true);
     fetchFeed();
   };
@@ -184,11 +195,13 @@ export default function BuyerFeedScreen() {
   // Quick Add to Cart Handler
   const handleAddToCart = (item: FeedItem) => {
     const maxLimit = item.baseStock ?? 0;
+    countTraffic(item.id, 'adds', forYou);
     addToCart(
       {
         id: item.id,
         title: item.title,
         price: item.price ?? 0,
+        source: forYou ? 'recommendation' : 'app',
         thumbnailUrl: item.thumbnailUrl || item.marketingUrl || null,
         artisanName: item.artisanName,
         category: item.craftType || item.category,
@@ -203,7 +216,7 @@ export default function BuyerFeedScreen() {
   const handleOrderNow = (item: FeedItem) => {
     router.push({
       pathname: '/(app)/buyer/checkout',
-      params: { productId: item.id },
+      params: { productId: item.id, source: forYou ? 'recommendation' : 'app' },
     } as any);
   };
 
@@ -222,7 +235,7 @@ export default function BuyerFeedScreen() {
           </Text>
         </View>}
         <TouchableOpacity
-          onPress={() => router.push(`/(app)/buyer/product/${item.id}` as any)}
+          onPress={() => router.push(`/(app)/buyer/product/${item.id}?source=${forYou ? 'recommendation' : 'app'}` as any)}
           activeOpacity={0.9}
         >
           <View className="h-60 w-full bg-stone-100">
@@ -264,6 +277,8 @@ export default function BuyerFeedScreen() {
         </TouchableOpacity>
         <View className="absolute right-3" style={{ top: reason ? 48 : 12 }}><SaveCraft item={item} /></View>
 
+        {!!item.offer && <Text className="px-4 font-bold text-artisan-primary">{item.offer.code} · {item.offer.percent}% {t('ops.savedOffer')}</Text>}
+        {savedOnly && <WishlistAlerts item={item} />}
         <View className="flex-row items-center p-4" style={{ gap: 10 }}>
           {!maxLimit || !item.price ? <Text className="flex-1 text-artisan-muted">{t('buyer.unavailable')}</Text> : inCartQty === 0 ? (
             <TouchableOpacity
@@ -421,6 +436,10 @@ export default function BuyerFeedScreen() {
       </View>
 
       {mode === 'explore' && !!cached && <Text className="px-4 py-2 text-artisan-muted">{cached}</Text>}
+      {!savedOnly && changes > 0 && <TouchableOpacity className="bg-artisan-light px-4 py-3"
+        onPress={() => { setMode('saved'); handleResetFilters(); }}>
+        <Text className="font-bold text-artisan-primary">{t('growth.alerts', { n: changes })}</Text>
+      </TouchableOpacity>}
       {savedOnly && wishlist.failed && <Button label={t('wish.failure')} variant="secondary" onPress={onRefresh} />}
       {(savedOnly ? wishlist.busy && !wishlist.ready : forYou ? picks.loading : loading) ? (
         <View key="loading" className="flex-1">

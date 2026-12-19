@@ -1,0 +1,24 @@
+# Kala Vaani release guide
+
+## Launch status
+
+This checkout is a local release candidate. A passing test suite does not establish that a production database, provider accounts, signed apps or the public site have been deployed.
+
+## Deployment sequence
+
+1. Back up the intended PostgreSQL database and verify the backup restores to a separate environment. For an existing Phase 8 schema, apply [Phase 9 alerts](packages/database/prisma/phase9_alerts.sql) followed by [commerce](packages/database/prisma/commerce.sql) in the application schema. Older installations need [wishlist storage](packages/database/prisma/phase7_wishlist.sql) first. Keep the backend role authorized and disable direct public access to customer, order, wishlist, traffic and support data. Review database grants and Supabase policies separately. Never run the disposable test database script against a deployed database.
+2. Use Node 24 and the committed npm lockfile. Install with `npm ci`, then run `npm run generate -w @artisan/database`. The backend needs its compiled dist directory and apps/backend/public, including shop.html and shop.js. Render uses [the blueprint](render.yaml).
+3. Inject production secrets in the hosting and EAS environments. No service keys belong in the app. Set PUBLIC_API_URL to the canonical HTTPS API URL including /api/v1. EXPO_PUBLIC_API_URL must point at the same API. Ensure Supabase credentials on both sides refer to the same project. Use `node scripts/release-check.cjs server` and `node scripts/release-check.cjs mobile` separately. `npm run release:check` checks a combined environment including payment, AI and shipping settings. It checks values locally and does not validate provider access.
+4. Run the [release workflow](.github/workflows/release.yml) before rollout. For local regression tests, follow [the isolated PostgreSQL instructions](PHASE6.md), then use `npm test` and `npm run export:mobile`. The latter produces Hermes bundles, not signed binaries. Check /api/v1/health/live and /api/v1/health/ready on the deployed server.
+5. Verify /api/v1/shop on HTTPS, the public QR destination and app links. Complete a test checkout and return on staging. Confirm real authentication, provider callbacks, refunds, seller settlement, shipping updates and physical device behavior before accepting live orders. Test account switching and browser cookie deletion. Confirm the store’s return policy, phone validation, privacy notices, shipping charges, abuse monitoring and operational staffing before public launch. Configure rate limits at the trusted ingress for guest orders and telemetry. The built-in limiter is per process.
+6. For rollback, restore the prior API and mobile release, retaining the additive columns until outstanding orders, returns and refunds have been reconciled. Never retry an uncertain provider payment or refund without checking its reference.
+
+## Features and limits
+
+- The public web shop supports browsing, search, cart, guest cash-on-delivery checkout, delivery confirmation, repeat ordering and return requests. A browser cookie grants access to guest history for up to 30 days. Forget this device clears browser access. No recovery by phone is provided. Guest phone numbers are format-checked, not OTP verified. Online payments remain in the authenticated app.
+- Voice search uses browser speech services on supported devices. English, Hindi and Telugu commands can open the cart and orders. Typed search is available when speech is unsupported. Speech recognition may use the browser vendor’s network service.
+- Sellers can publish time-limited codes per listing. One code per retail checkout discounts matching lines only. Prices round per unit in paise and the server verifies the quoted total. Bulk quotes remain independent.
+- Buy again checks current prices and quantities and returns to the cart for review. A return opens a support ticket. Staff review and inspect before an online refund or explicit confirmation of an already completed cash repayment. A previously transferred payment or unresolved provider operation requires manual reconciliation. Staff should communicate collection instructions via the support thread or the guest’s order contact details. No automatic courier pickup or external payment is initiated by a return request.
+- Artisan QR pages confirm current seller approval and listing association. They do not authenticate physical goods. A revoked seller or unpublished listing no longer has a valid page.
+- The seller dashboard shows 30-day activity by source. Views and cart actions are approximate event counts. Orders are per seller and exclude cancelled or unpaid online orders. Mixed-source carts fall back to app attribution. No customer identifier is stored in the daily traffic table.
+- [Phase 9](PHASE9.md) covers seller insights, opt-in in-app price and stock monitoring, and public catalog links.

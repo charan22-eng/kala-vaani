@@ -1,3 +1,4 @@
+import { RepeatOrder } from '../../src/components/Commerce';
 import { DeliveryPanel, Shipment } from '../../src/components/DeliveryPanel';
 import { OrderAlerts } from '../../src/components/OrderAlerts';
 import React, { useState, useCallback, useEffect } from 'react';
@@ -45,6 +46,7 @@ interface OrderItem {
 }
 
 interface BuyerOrder {
+  returnState?: string | null;
   id: string;
   totalAmount: number;
   currency: string;
@@ -264,6 +266,11 @@ export default function BuyerOrdersScreen() {
           : null}
       </View>
 
+      {item.status === 'DELIVERED' && <>
+        <RepeatOrder items={item.items} />
+        {!item.returnState && <Button label={t('ops.RETURN')} variant="ghost"
+          onPress={() => router.push({ pathname: '/operations', params: { orderId: item.id, requestReturn: '1' } })} />}
+      </>}
       <Button label={t('ops.orderHelp')} compact variant="ghost"
         onPress={() => router.push({ pathname: '/operations', params: { orderId: item.id } })} />
       <DeliveryPanel order={item} buyer reload={() => fetchOrders(true)} />

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kala Vaani · Artisan marketplace</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1320px;padding:0 clamp(15px,4vw,52px) 80px;background:#faf7f1;color:#30271f;font:16px/1.5 system-ui}header,nav,form,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #dcd4c8;padding:18px 0}a{color:#8d391d}header a{font: bold 24px Georgia;text-decoration:none;letter-spacing:.05em}
+h1,h2,h3{font:normal 34px/1.12 Georgia;margin:.4em 0}h1{font-size:clamp(38px,5vw,72px);letter-spacing:-.04em}h3{font-size:23px}small{color:#675e53}strong{color:#18594a}
+button,input,select,textarea{font:inherit;border:1px solid #cfc3b5;background:#fffdf9;color:inherit;border-radius:11px;padding:11px 15px;min-width:0;max-width:100%}
+button{font-weight:600;cursor:pointer}button:hover{background:#f1e1cd}button.primary{background:#923e22;color:white;border-color:#923e22}button:disabled{opacity:.5;cursor:default}
+#search{margin:20px 0}#query{flex:1 1 250px}#grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(min(244px,100%),1fr))}
+article{background:white;border-radius:18px;border:1px solid #e5ded1;overflow:hidden;display:flex;flex-direction:column;overflow-wrap:anywhere}
+article img,.blank{width:100%;aspect-ratio:1.13;object-fit:cover;background:#eee4d5;display:block}
+article>div{padding:16px;display:flex;flex-direction:column;flex:1;gap:9px}article .line{margin-top:auto;justify-content:space-between}
+article a{text-decoration:none}#notice{background:#234b40;color:white;position:sticky;top:6px;padding:12px;border-radius:12px;z-index:1}#notice:empty{display:none}
+dialog{max-width:min(540px,96vw);width:100%;border:0;border-radius:18px;color:inherit;padding:22px}dialog::backdrop{background:#20180888}
+dialog form,dialog label,dialog input,dialog textarea{display:block;width:100%}dialog label{margin:12px 0}dialog .line,.order{padding:12px 0;border-bottom:1px solid #eee}dialog .line span{flex:1;overflow-wrap:anywhere}dialog input[type=number]{width:78px}
+.error{color:#912808}#more{margin-top:20px}#close{position:sticky;top:0;float:right}#hero{padding-top:18px}#hero small{text-transform:uppercase;letter-spacing:.15em;font-weight:700;color:#914324}
+</style></head><body>
+<header><a href="shop">Kala Vaani</a><nav><button id="orders">My orders</button><button id="cart" class="primary">Bag · 0</button></nav></header>
+<div id="hero"><small>Indian artisan marketplace</small><h1>Made by hand, across India.</h1></div>
+<form id="search"><input type="search" id="query" aria-label="Search" placeholder="Craft, artisan, material or region" maxlength="100">
+<select id="language" aria-label="Voice language"><option value="en-IN">English</option><option value="hi-IN">हिन्दी</option><option value="te-IN">తెలుగు</option></select>
+<button type="button" id="voice" title="Voice search uses your browser speech service">Speak</button><button class="primary">Search</button></form>
+<p id="notice" role="status"></p><main id="grid"></main><button id="more" hidden>More crafts</button>
+<dialog id="panel"><button id="close">Close</button><h2 id="heading"></h2><div id="rows"></div>
+<form id="checkout"><div class="line"><input id="code" maxlength="24" placeholder="Coupon code" aria-label="Coupon code" style="flex:1"><button type="button" id="apply">Apply</button></div>
+<h3 id="total"></h3><label>Delivery name, address and PIN code<textarea id="address" minlength="12" maxlength="600" autocomplete="shipping street-address" required></textarea></label>
+<label>Indian mobile number<input id="phone" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required></label>
+<p>Guest checkout · Cash on delivery. Order access stays in this browser for up to 30 days. Save your order numbers.</p>
+<button class="primary" id="place">Place order</button></form><p class="error" id="error" role="status"></p></dialog>
+<script src="shop/client.js" defer></script></body></html>

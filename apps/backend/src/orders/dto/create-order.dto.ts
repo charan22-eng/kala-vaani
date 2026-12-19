@@ -43,6 +43,15 @@ export class OrderItemDto {
 }
 
 export class CreateOrderDto {
+  @IsOptional() @Matches(/^[A-Z0-9_-]{3,24}$/)
+  coupon?: string;
+
+  @IsOptional() @IsIn(['app', 'web', 'share', 'recommendation', 'repeat'])
+  source?: string;
+
+  @IsOptional() @IsInt() @Min(1) @Max(9999999999)
+  quotedPaise?: number;
+
   @IsOptional()
   @Matches(/^[A-Za-z0-9_-]{8,80}$/)
   requestId?: string;

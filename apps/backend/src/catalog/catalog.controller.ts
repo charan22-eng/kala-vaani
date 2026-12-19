@@ -55,6 +55,12 @@ export class CatalogController {
     return this.catalogService.getMyCrafts(user.id);
   }
 
+  @Patch(':id/price')
+  async setPrice(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string,
+    @Body() body: { previous: number; price: string }) {
+    return this.catalogService.setPrice(id, user.id, body?.previous, body?.price);
+  }
+
   @Patch(':id/stock')
   async setStock(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string,
     @Body('previous') previous: number, @Body('availableStock') availableStock: number) {

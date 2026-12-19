@@ -14,7 +14,7 @@ services:
       npm run generate --workspace=@artisan/database &&
       npm run build --workspace=@artisan/database &&
       npm run build --workspace=@artisan/backend
-    startCommand: node apps/backend/dist/main.js
+    startCommand: node scripts/release-check.cjs server && node apps/backend/dist/main.js
     healthCheckPath: /api/v1/health/ready
     autoDeployTrigger: checksPass
     envVars:
@@ -24,6 +24,8 @@ services:
         value: production
       - key: ENABLE_SWAGGER
         value: "false"
+      - key: PUBLIC_API_URL
+        value: https://kala-vaani-api.onrender.com/api/v1
       - key: API_PREFIX
         value: api/v1
       # Supabase (same values as apps/backend/.env)
